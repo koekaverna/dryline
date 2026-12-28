@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# Our code stays debuggable, dependencies run at full speed.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# The game has to run smoothly in everyday builds too.
+[profile.dev.package.dryline-sim]
+opt-level = 3
+
+[profile.dev.package.dryline-view]
+opt-level = 3
+
+[profile.dev.package.dryline-world]
+opt-level = 3
+
+[profile.dev.package.dryline-models]
+opt-level = 3
+
+[profile.dev.package.dryline-fx]
+opt-level = 3
+
+[profile.dev.package.dryline-hud]
+opt-level = 3
+
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+strip = "symbols"

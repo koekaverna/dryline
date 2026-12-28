@@ -1,0 +1,9 @@
+[package]
+name = "dryline-models"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy = "0.20.1"
+dryline-sim = { path = "../sim" }
+dryline-view = { path = "../view" }

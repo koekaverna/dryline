@@ -1,0 +1,12 @@
+[package]
+name = "dryline-hud"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy = "0.20.1"
+dryline-sim = { path = "../sim" }
+dryline-view = { path = "../view" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Document", "Element", "Window"] }

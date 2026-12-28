@@ -1,0 +1,13 @@
+[package]
+name = "dryline-world"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bevy = "0.20.1"
+dryline-sim = { path = "../sim" }
+dryline-view = { path = "../view" }
+
+[dev-dependencies]
+# The preview shows the real units to judge scale, footing and readability.
+dryline-models = { path = "../models" }

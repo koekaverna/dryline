@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dryline</title>
+  <link data-trunk rel="rust" data-bin="dryline" data-cargo-profile-release="web" data-wasm-opt="s" data-wasm-opt-params="--enable-bulk-memory --enable-bulk-memory-opt --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue">
+  <!-- Everything but the detailed models, which only the PC version loads. -->
+  <link data-trunk rel="copy-dir" href="../../assets/fonts" data-target-path="assets/fonts">
+  <link data-trunk rel="copy-dir" href="../../assets/shaders" data-target-path="assets/shaders">
+  <link data-trunk rel="copy-dir" href="../../assets/models/lo" data-target-path="assets/models/lo">
+  <style>
+    html, body { margin: 0; height: 100%; background: #17110c; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    #no-webgpu { display: none; padding: 3rem; color: #e8d9bf; font: 1.1rem/1.5 system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <p id="no-webgpu">Для Dryline нужен браузер с поддержкой WebGPU. Обновите браузер или запустите версию для ПК.</p>
+  <canvas id="dryline"></canvas>
+  <script>
+    if (!navigator.gpu) document.getElementById("no-webgpu").style.display = "block";
+    addEventListener("contextmenu", (e) => e.preventDefault());
+  </script>
+</body>
+</html>
