@@ -1,6 +1,6 @@
 //! Dryline: an original real-time strategy game about a desert of storm-made glass.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(not(target_arch = "wasm32"), feature = "capture"))]
 mod capture;
 
 use bevy::asset::AssetMetaCheck;
@@ -38,7 +38,7 @@ fn main() {
             dryline_hud::HudPlugin,
         ))
         .add_systems(Update, shake_camera.after(FxSystems).before(HudSet::Camera));
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "capture"))]
     app.add_plugins(capture::plugin);
     app.run();
 }

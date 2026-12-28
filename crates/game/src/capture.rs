@@ -10,10 +10,12 @@
 //! the one that launches, and the camera moves on to the target halfway.
 //! `--last` leaves the enemy only what that missile will destroy, so it ends the match.
 //! `--bench` turns vsync off and reports frame times, over `--for SECONDS`.
-//! In a browser the same words go after the address: `/#--bench&--sun&9.5`.
+//! In a browser, built with `--features capture`, the same words go after the
+//! address: `/#--bench&--sun&9.5`.
 
 use std::path::PathBuf;
 
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::PresentMode;
@@ -114,7 +116,7 @@ fn fast_forward(mut started: MessageReader<MatchStarted>, capture: Res<Capture>,
     }
     let mut ticks: Vec<f32> = (0..(capture.minutes * 60.0 * TICK_HZ as f32) as u32)
         .map(|_| {
-            let begin = std::time::Instant::now();
+            let begin = Instant::now();
             sim.world.step(&[]);
             begin.elapsed().as_secs_f32() * 1000.0
         })
@@ -129,7 +131,7 @@ fn fast_forward(mut started: MessageReader<MatchStarted>, capture: Res<Capture>,
         if seen >= capture.storm && there {
             break;
         }
-        let begin = std::time::Instant::now();
+        let begin = Instant::now();
         sim.world.step(&[]);
         ticks.push(begin.elapsed().as_secs_f32() * 1000.0);
         seen += rising(sim.world.drain_events());
