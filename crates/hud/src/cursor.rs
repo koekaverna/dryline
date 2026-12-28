@@ -35,13 +35,14 @@ fn confine(
     screen: Res<State<Screen>>,
     config: Res<HudConfig>,
     windows: Query<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
-    mut last_size: Local<UVec2>,
 ) {
     for (window, mut cursor) in windows {
-        // The system remembers the old window area: let go for a frame after a resize.
-        let resized = std::mem::replace(&mut *last_size, window.physical_size()) != window.physical_size();
-        let wanted = grab_mode(*screen.get(), window.focused && !resized, config.edge_scroll);
-        if cursor.grab_mode != wanted {
+        let wanted = grab_mode(*screen.get(), window.focused, config.edge_scroll);
+        // Windows keeps the area it was given when the window moves or changes size, and
+        // any program can replace it, which leaves an invisible wall across the screen.
+        // Asking again every frame puts it right, and does nothing while it is right.
+        let renew = cfg!(windows) && wanted == CursorGrabMode::Confined;
+        if renew || cursor.grab_mode != wanted {
             cursor.grab_mode = wanted;
         }
     }
@@ -137,6 +138,32 @@ mod tests {
         for screen in [Screen::Menu, Screen::Paused, Screen::Victory, Screen::Defeat] {
             assert_eq!(grab_mode(screen, true, true), CursorGrabMode::None);
         }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_limits_are_renewed_every_frame_of_a_match_and_only_then() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+            .insert_state(Screen::Playing)
+            .insert_resource(HudConfig { edge_scroll: true })
+            .add_systems(Update, confine);
+        let window = app.world_mut().spawn((Window::default(), CursorOptions::default(), PrimaryWindow)).id();
+        let ticks = |app: &App| app.world().entity(window).get_change_ticks::<CursorOptions>().unwrap().changed;
+        let mut before = ticks(&app);
+        for _ in 0..3 {
+            app.update();
+            assert_ne!(ticks(&app), before, "asked again");
+            before = ticks(&app);
+        }
+        assert_eq!(app.world().get::<CursorOptions>(window).unwrap().grab_mode, CursorGrabMode::Confined);
+        // Another program is in front: let go once, then leave the mouse alone.
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+        app.update();
+        assert_eq!(app.world().get::<CursorOptions>(window).unwrap().grab_mode, CursorGrabMode::None);
+        before = ticks(&app);
+        app.update();
+        assert_eq!(ticks(&app), before);
     }
 
     #[test]
