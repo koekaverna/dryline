@@ -19,7 +19,12 @@
   <p id="no-webgpu">Для Dryline нужен браузер с поддержкой WebGPU. Обновите браузер или запустите версию для ПК.</p>
   <canvas id="dryline"></canvas>
   <script>
-    if (!navigator.gpu) document.getElementById("no-webgpu").style.display = "block";
+    const sorry = document.getElementById("no-webgpu");
+    if (new URLSearchParams(location.search).get("lang") === "en") {
+      document.documentElement.lang = "en";
+      sorry.textContent = "Dryline needs a browser with WebGPU. Update your browser or play the PC version.";
+    }
+    if (!navigator.gpu) sorry.style.display = "block";
     addEventListener("contextmenu", (e) => e.preventDefault());
   </script>
 </body>

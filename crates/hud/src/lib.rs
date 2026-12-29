@@ -59,7 +59,7 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<HudConfig>()
-            .init_resource::<Lang>()
+            .insert_resource(Lang::at_start())
             .configure_sets(Update, (HudSet::Input, HudSet::Control, HudSet::Camera, HudSet::Draw).chain())
             .add_plugins((
                 session::plugin,

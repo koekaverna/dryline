@@ -29,6 +29,15 @@ fn view_on(at: V2) -> View {
 }
 
 #[test]
+fn the_address_of_the_page_chooses_the_language() {
+    assert_eq!(Lang::asked_for("?lang=en"), Some(Lang::En));
+    assert_eq!(Lang::asked_for("?from=site&lang=ru"), Some(Lang::Ru));
+    for other in ["", "?", "?lang=", "?lang=de", "?slang=en", "?lang=en-GB"] {
+        assert_eq!(Lang::asked_for(other), None, "{other}");
+    }
+}
+
+#[test]
 fn projection_and_ground_ray_agree() {
     let sim = sim();
     let base = sim.world.map.base_sites()[0];

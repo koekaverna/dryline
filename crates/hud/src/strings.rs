@@ -27,6 +27,25 @@ impl Lang {
             Lang::En => Lang::Ru,
         }
     }
+
+    /// What the page's address asks for, as in `?lang=en`; a PC has none.
+    pub fn at_start() -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let query = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let query = String::new();
+        Self::asked_for(&query).unwrap_or_default()
+    }
+
+    /// The language in the query part of an address, if it names one of ours.
+    pub fn asked_for(query: &str) -> Option<Self> {
+        let mut parts = query.trim_start_matches('?').split('&');
+        match parts.find_map(|part| part.strip_prefix("lang="))? {
+            "ru" => Some(Lang::Ru),
+            "en" => Some(Lang::En),
+            _ => None,
+        }
+    }
 }
 
 macro_rules! strings {
