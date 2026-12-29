@@ -1,6 +1,7 @@
 //! Private per-entity state that the presentation crates never see.
 
 use crate::api::{EntityId, Tile, V2};
+use crate::digest::{Digest, Mixer, digest_fields};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Order {
@@ -39,6 +40,40 @@ pub struct Mind {
     pub stall: u16,
     /// Glass unloaded during the current visit to a Kiln.
     pub delivered: u32,
+    /// Last tick each player had this unit in sight, for `World::shows` only.
+    pub seen: [u64; 2],
+}
+
+// `seen` only decides what is drawn.
+digest_fields!(Mind { order, via, defiant, braving, shelter, station, post, target, aggressor,
+    cooldown, best, stall, delivered } skip { seen });
+
+impl Digest for Order {
+    fn feed(&self, to: &mut Mixer) {
+        match self {
+            Self::Idle => to.add(0),
+            Self::Move(at) => {
+                to.add(1);
+                at.feed(to);
+            }
+            Self::AttackMove(at) => {
+                to.add(2);
+                at.feed(to);
+            }
+            Self::Attack(id) => {
+                to.add(3);
+                id.feed(to);
+            }
+            Self::Harvest(at) => {
+                to.add(4);
+                at.feed(to);
+            }
+            Self::Return(at) => {
+                to.add(5);
+                at.feed(to);
+            }
+        }
+    }
 }
 
 impl Mind {

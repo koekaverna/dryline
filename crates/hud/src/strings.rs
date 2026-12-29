@@ -1,11 +1,12 @@
 //! All player-facing text, Russian and English.
 
 use bevy::prelude::*;
+use dryline_net::CodeError;
 use dryline_sim::{Difficulty, Faction, Kind, PlaceError, StructureKind, UnitKind};
 
 use crate::orders::OrderKind;
 
-#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Lang {
     #[default]
     Ru,
@@ -77,6 +78,8 @@ strings! {
     ClickUnit: "ЛКМ: в очередь (Shift: 5) · ПКМ: убрать", "LMB: queue (Shift: 5) · RMB: remove";
     ClickPlace: "ЛКМ: выбрать место · ПКМ: вернуть стекло", "LMB: choose a site · RMB: refund";
     PadBuild: "A: строить · X: отменить · B: закрыть", "A: build · X: cancel · B: close";
+    PlaceAnchor: "Якорь можно вбить на любой скале, которую видят ваши машины. ПКМ или Esc: отложить", "An Anchor can go on any rock your machines can see. RMB or Esc: later";
+    PlaceAnchorPad: "Якорь можно вбить на любой скале, которую видят ваши машины. A: поставить · B: отложить", "An Anchor can go on any rock your machines can see. A: place · B: later";
     PlaceHint: "Выберите место на скале. ПКМ или Esc: отложить", "Pick a site on bedrock. RMB or Esc: later";
     PlaceHintPad: "Выберите место на скале. A: поставить · B: отложить", "Pick a site on bedrock. A: place · B: later";
     AttackHint: "Идти с боем: щёлкните цель. ПКМ или Esc: отмена", "Attack-move: click a target. RMB or Esc: cancel";
@@ -109,9 +112,11 @@ strings! {
     MapOffline: "РАДАР ОТКЛЮЧЁН", "RADAR OFFLINE";
     NeedSpire: "Постройте Шпиль", "Build a Spire";
     NeedPower: "Не хватает энергии", "Restore power";
+    MapJammed: "Гроза глушит радар", "Storm is jamming the radar";
     StormName: "ГРОЗОВОЙ ФРОНТ", "STORM FRONT";
     StormThreat: "Идёт на вашу базу", "Heading for your base";
     StormAdvice: "Уведите машины с песка на скалу", "Pull machines off the sand onto rock";
+    StormBlind: "Внутри бури почти ничего не видно", "Almost nothing can be seen inside it";
     EventUnit: "Машина готова", "Machine ready";
     EventStructure: "Постройка готова: поставьте её", "Structure ready: place it";
     EventAttack: "Нас атакуют!", "We are under attack!";
@@ -141,6 +146,36 @@ strings! {
     EventSunTheirs: "Противник запустил ракету!", "The enemy launched a missile!";
     EventEnemyCrucible: "Противник строит Горн", "The enemy is building a Crucible";
     EventEnemyCharged: "Ракета противника готова", "The enemy missile is ready";
+    Online: "ИГРА ПО СЕТИ", "PLAY ONLINE";
+    OnlineText: "Один на один с другом, без сервера: ПК и браузер могут играть вместе.", "One on one with a friend, no server: PC and browser can play together.";
+    HostTable: "Создать игру", "Host a match";
+    HostText: "Вы получите код приглашения. Карта и супероружие берутся из вашего меню.", "You will get an invitation code. The map and superweapon come from your menu.";
+    PasteInvitation: "Вставить приглашение", "Paste an invitation";
+    JoinText: "Скопируйте код, который прислал друг, и нажмите сюда или Ctrl+V. Если вы оба выбрали одну сторону, вам достанется другая.", "Copy the code your friend sent, then press here or Ctrl+V. If you both chose the same side, you get another one.";
+    NetPreparing: "Готовлю код…", "Preparing the code…";
+    InvitationStep: "1. Отправьте этот код другу", "1. Send this code to your friend";
+    ReplyStep: "2. Скопируйте его ответ и вставьте сюда", "2. Copy the reply and paste it here";
+    PasteReply: "Вставить ответ", "Paste the reply";
+    ReplyText: "Отправьте этот ответ другу и вернитесь сюда. Он действует 9 минут, бой начнётся сам, когда друг его вставит.", "Send this reply back and return here. It works for 9 minutes, and the match starts by itself once your friend has pasted it.";
+    CopyCode: "Скопировать", "Copy";
+    Copied: "Скопировано", "Copied";
+    CodePrivacy: "В коде есть ваш сетевой адрес: отправляйте его только тому, с кем играете.", "The code contains your network address: send it only to the one you play with.";
+    NetConnecting: "Соединяемся…", "Connecting…";
+    NetAsleep: "Связь есть! Ждём, пока соперник вернётся в игру…", "Connected! Waiting for the other player to come back to the game…";
+    NetWaiting: "Ждём соперника…", "Waiting for the other player…";
+    NetMenu: "МЕНЮ", "MENU";
+    NetNoPause: "Бой продолжается: по сети паузы нет", "The match goes on: there is no pause online";
+    Leave: "Покинуть бой", "Leave the match";
+    PartingTitle: "СВЯЗИ НЕТ", "CONNECTION LOST";
+    PartingGone: "Соперник вышел, или связь с ним оборвалась.", "The other player left, or the connection broke.";
+    PartingNoWay: "Не удалось соединиться напрямую. Попробуйте другую сеть: мобильный интернет и офисные сети часто мешают.", "No direct way was found. Try another network: mobile and office networks often block it.";
+    PartingExpired: "Код ответа устарел. Создайте приглашение заново и обменяйтесь кодами быстрее.", "The reply is too old. Make a new invitation and swap the codes sooner.";
+    PartingUnable: "Этот браузер не умеет соединяться напрямую.", "This browser cannot make direct connections.";
+    PartingVersion: "У вас разные версии игры. Обновите обе.", "You run different versions of the game. Update both.";
+    PartingDiverged: "Игры разошлись во мнениях о том, что происходит. Это наша ошибка, начните новый бой.", "The two games disagree about what is going on. This is our fault, please start a new match.";
+    AgainAsked: "Ждём соперника…", "Waiting for the other…";
+    AgainInvited: "Реванш! Соперник готов", "Rematch! They are ready";
+    BadClipboard: "В буфере обмена нет кода, или браузер не дал к нему доступ: разрешите его для этой страницы.", "The clipboard holds no code, or the browser keeps it to itself: allow this page to use it.";
     NextStep: "ЧТО ДЕЛАТЬ", "NEXT STEP";
     Controls: "УПРАВЛЕНИЕ", "CONTROLS";
 }
@@ -163,20 +198,36 @@ pub fn name(lang: Lang, kind: Kind) -> &'static str {
     }
 }
 
+pub(crate) fn code_error(lang: Lang, error: CodeError) -> &'static str {
+    match error {
+        CodeError::Empty => lang.pick("Сначала скопируйте код друга.", "Copy your friend's code first."),
+        CodeError::Foreign => lang.pick("В буфере обмена не код игры.", "What you copied is not a code of this game."),
+        CodeError::Truncated | CodeError::Damaged => lang.pick("Код скопирован не целиком. Скопируйте его ещё раз.", "The code is incomplete. Copy it once more."),
+        CodeError::OtherVersion => lang.pick("Код от другой версии игры. Обновите обе.", "The code is from another version of the game. Update both."),
+        CodeError::NotAnInvitation => lang.pick("Это код ответа, а нужно приглашение.", "That is a reply, but an invitation is needed."),
+        CodeError::NotAReply => lang.pick("Это приглашение, а нужен код ответа.", "That is an invitation, but a reply is needed."),
+        CodeError::OwnCode => lang.pick("Это ваш собственный код. Нужен ответ друга.", "That is your own code. You need your friend's reply."),
+        CodeError::NotWaiting => lang.pick("Это приглашение больше не ждёт ответа. Создайте новую игру.", "This invitation no longer waits for a reply. Host a new match."),
+    }
+}
+
 pub fn about(lang: Lang, kind: Kind) -> &'static str {
     use StructureKind::*;
     use UnitKind::*;
     match kind {
         Kind::Unit(Gleaner) => lang.pick("Собирает стекло и везёт в Печь. Без оружия.", "Lifts glass and hauls it to a Kiln. Unarmed."),
-        Kind::Unit(Jackal) => lang.pick("Быстрый разведчик. Хорош против Цапель.", "Fast scout. Good against Herons."),
-        Kind::Unit(Mastiff) => lang.pick("Основной танк. Крепкий, бьёт постройки.", "Main tank. Tough, hurts structures."),
-        Kind::Unit(Heron) => lang.pick("Дальнобойная артиллерия. Вблизи беззащитна.", "Long-range artillery. Helpless up close."),
-        Kind::Structure(Anchor) => lang.pick("Штаб. Принимает стекло, но вдвое медленнее Печи.", "Headquarters. Takes in glass at half the speed of a Kiln."),
+        Kind::Unit(Jackal) => lang.pick("Быстрый разведчик. Стаей загоняет Цапель, вышкам и танкам не соперник.", "Fast scout. A pack runs Herons down, but turrets and tanks are too much for it."),
+        Kind::Unit(Mastiff) => lang.pick("Основной танк. Крепкий, бьёт постройки и Шакалов, прикрывает Цапель.", "Main tank. Tough, hurts structures and Jackals, shields Herons."),
+        Kind::Unit(Heron) => lang.pick("Дальнобойная артиллерия. Бьёт танки и вышки дальше, чем видит: пустите кого-нибудь вперёд. Боится стаи Шакалов.", "Long-range artillery. Hits tanks and turrets from further than it can see, so send someone ahead. Fears packs of Jackals."),
+        Kind::Structure(Anchor) => lang.pick(
+            "Штаб. Второй можно вбить на любую скалу, которую видят ваши машины: так начинают новую базу. Принимает стекло, но вдвое медленнее Печи.",
+            "Headquarters. Another can go on any rock your machines can see, to start a new base. Takes in glass at half the speed of a Kiln.",
+        ),
         Kind::Structure(Vane) => lang.pick("Даёт энергию, в грозу вдвое больше. Ловит молнии рядом.", "Supplies power, twice as much in a storm. Catches nearby lightning."),
         Kind::Structure(Kiln) => lang.pick("Быстро принимает стекло, по одному Сборщику. Даёт Сборщика.", "Takes in glass fast, one Gleaner at a time. Comes with a Gleaner."),
         Kind::Structure(Foundry) => lang.pick("Строит машины.", "Builds machines."),
-        Kind::Structure(Spire) => lang.pick("Радар: включает карту.", "Radar: turns on the map."),
-        Kind::Structure(Lance) => lang.pick("Оборонительная турель. Нужна энергия.", "Defence turret. Needs power."),
+        Kind::Structure(Spire) => lang.pick("Радар: включает карту. Гроза рядом глушит его, запасной Шпиль поодаль выручит.", "Radar: turns on the map. A storm close by jams it; a second Spire further off keeps it on."),
+        Kind::Structure(Lance) => lang.pick("Оборонительная турель, крепче двух танков. Без энергии молчит: прячьте Ветряки за ней.", "Defence turret, tougher than two tanks. Silent without power: keep the Vanes behind it."),
         Kind::Structure(Crucible) => lang.pick(
             "Пять минут готовит ракету «Малое солнце», затем бьёт куда укажете. Скала не спасает. Противник узнает.",
             "Prepares a Small Sun missile for five minutes, then strikes where you point. Bedrock is no shelter. The enemy is warned.",
@@ -234,6 +285,7 @@ pub fn place_error(lang: Lang, e: PlaceError) -> &'static str {
         PlaceError::NeedsRock => lang.pick("Нужна скала", "Needs bedrock"),
         PlaceError::Occupied => lang.pick("Место занято", "Site is occupied"),
         PlaceError::TooFarFromBase => lang.pick("Слишком далеко от базы", "Too far from your base"),
+        PlaceError::NotScouted => lang.pick("Подведите сюда машину", "Bring a machine here first"),
         PlaceError::NothingReady => lang.pick("Постройка не готова", "Nothing ready to place"),
     }
 }

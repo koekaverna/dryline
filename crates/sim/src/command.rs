@@ -53,6 +53,7 @@ impl World {
             Command::Place { kind, at } => self.place(player, *kind, *at),
             Command::SetRally { structure, to } => {
                 if let Some(i) = self.own_structure(player, *structure)
+                    && to.is_finite()
                     && self.map.get(Tile::containing(*to)).is_some()
                 {
                     self.entities[i].rally = Some(*to);
@@ -103,7 +104,7 @@ impl World {
     fn order_group(&mut self, player: PlayerId, ids: &[EntityId], to: V2, attack: bool) {
         let units = self.own_units(player, ids);
         let Some(&first) = units.first() else { return };
-        if !(to.x.is_finite() && to.y.is_finite()) {
+        if !to.is_finite() {
             return;
         }
         let limit = V2::new(self.map.width as f32 - 0.5, self.map.height as f32 - 0.5);

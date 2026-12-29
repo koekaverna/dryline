@@ -6,6 +6,8 @@
 
 use crate::World;
 use crate::api::*;
+use crate::digest::digest_fields;
+use crate::movement::heading;
 use crate::world::{is_built, surface_distance};
 
 pub const SPEED: f32 = 1.7;
@@ -26,6 +28,10 @@ const STRIKE_SEEKS: f32 = 0.25;
 /// A Vane catches every strike aimed this close to it.
 pub const ROD_REACH: f32 = 6.0;
 const ROD_DAMAGE: f32 = 6.0;
+
+/// A live front whose edge comes this close, in tiles, drowns a Spire's radar in static.
+/// Fronts travel straight, so one passing by crosses the line once each way.
+pub const STATIC_REACH: f32 = 5.0;
 
 /// Ticks between glass deposits in the wake.
 const WAKE_EVERY: u64 = 60;
@@ -62,6 +68,8 @@ pub struct Weather {
     /// Base the previous storm to reach one passed over.
     last_hit: Option<usize>,
 }
+
+digest_fields!(Weather { next_at, number, born, ends, dir, last_hit } skip {});
 
 impl Weather {
     pub fn new(first_at_seconds: f32) -> Self {
@@ -101,7 +109,45 @@ fn to_segment(p: V2, a: V2, b: V2) -> f32 {
     p.distance(a + ab * t)
 }
 
+/// Whether a player's Spires give a map, or why not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Radar {
+    Online,
+    NoSpire,
+    NoPower,
+    /// Every Spire has a storm close by.
+    Jammed,
+}
+
 impl World {
+    /// The state of `player`'s map: one powered Spire clear of the weather is enough.
+    pub fn radar(&self, player: PlayerId) -> Radar {
+        let mut spires = self
+            .entities
+            .iter()
+            .filter(|e| {
+                e.owner == player && e.kind == Kind::Structure(StructureKind::Spire) && is_built(e)
+            })
+            .peekable();
+        if spires.peek().is_none() {
+            Radar::NoSpire
+        } else if self.low_power(player) {
+            Radar::NoPower
+        } else if spires.any(|e| !self.jams(e)) {
+            Radar::Online
+        } else {
+            Radar::Jammed
+        }
+    }
+
+    /// Whether the storm is close enough to `spire` to blind its radar.
+    fn jams(&self, spire: &Entity) -> bool {
+        self.storm_is_live()
+            && self
+                .storm
+                .is_some_and(|s| surface_distance(s.center, spire) < s.radius + STATIC_REACH)
+    }
+
     /// Whether the storm has finished gathering and does harm.
     pub(crate) fn storm_is_live(&self) -> bool {
         self.storm.is_some() && self.tick >= self.weather.born + (BUILD_UP * TICK_HZ as f32) as u64
@@ -241,7 +287,7 @@ impl World {
         let angle = self.rng.range(0.0, std::f32::consts::TAU);
         // Square root spreads strikes evenly over the disc.
         let far = self.rng.unit().sqrt() * storm.radius * 0.85;
-        let mut at = storm.center + V2::new(angle.cos(), angle.sin()) * far;
+        let mut at = storm.center + heading(angle) * far;
         if self.rng.unit() < STRIKE_SEEKS {
             let below: Vec<V2> = self
                 .entities

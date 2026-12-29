@@ -123,7 +123,13 @@ struct Motion {
     silo: crucible::Silo,
     /// An enemy structure that has been seen stays drawn while explored.
     seen: bool,
+    /// How much of a unit shows, 0..1: it fades in and out at the edge of sight.
+    presence: f32,
 }
+
+/// Seconds a unit takes to come into view, and to leave it.
+const APPEAR: f32 = 0.3;
+const VANISH: f32 = 0.6;
 
 /// Spawns a scene for every new entity and drops those that left the world.
 #[allow(clippy::too_many_arguments)]
@@ -264,6 +270,7 @@ fn in_sight(sim: &Sim, e: &SimState, fog: Fog) -> bool {
 fn place(
     sim: Res<Sim>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     config: Res<ModelsConfig>,
     mut roots: Query<(
         &SimEntity,
@@ -326,14 +333,25 @@ fn place(
         let shown = config.reveal_all
             || e.owner == sim.local
             || match model.kind {
-                Kind::Unit(_) => in_sight(&sim, e, Fog::Visible),
+                Kind::Unit(_) => sim.world.shows(sim.local, e),
                 Kind::Structure(_) => {
                     motion.seen |= in_sight(&sim, e, Fog::Visible);
                     motion.seen && in_sight(&sim, e, Fog::Explored)
                 }
             };
         // Stays hidden until the scene has arrived and been dressed.
-        visibility.set_if_neq(if shown && rig.is_some_and(rig::Rig::dressed) {
+        let dressed = rig.is_some_and(rig::Rig::dressed);
+        // Real time, because the match stands still behind the menu.
+        // Own units fade in as well when they are made. The first ones do it behind the
+        // menu, which gets the see-through material compiled before an enemy needs it.
+        motion.presence = if shown && dressed {
+            (motion.presence + real.delta_secs() / APPEAR).min(1.0)
+        } else {
+            (motion.presence - real.delta_secs() / VANISH).max(0.0)
+        };
+        // Only units fade: a structure is known for good once it has been seen.
+        let shown = shown || matches!(model.kind, Kind::Unit(_)) && motion.presence > 0.0;
+        visibility.set_if_neq(if shown && dressed {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -384,6 +402,7 @@ mod tests {
             ai: Faction::Cinder,
             difficulty: default(),
             small_sun: true,
+            seat: None,
         }));
         app.update();
         let after = roots(&mut app);

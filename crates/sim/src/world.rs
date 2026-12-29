@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use crate::Map;
 use crate::ai::Ai;
 use crate::api::*;
+use crate::digest::{Digest, Mixer};
+use crate::exact;
 use crate::fog::Fog;
 use crate::grid::Grid;
 use crate::mind::{Mind, Order};
@@ -16,6 +18,8 @@ use crate::storm::Weather;
 /// Minimum ticks between two `UnderAttack` events for one player.
 const ALERT_GAP: u64 = 10 * TICK_HZ as u64;
 const FOG_EVERY: u64 = 4;
+/// Ticks a unit stays on an enemy's screen after leaving sight.
+const LINGER: u64 = 3 * TICK_HZ as u64 / 2;
 
 pub struct World {
     pub tick: u64,
@@ -49,6 +53,56 @@ pub struct World {
     pub(crate) no_defeat: bool,
 }
 
+impl Digest for World {
+    fn feed(&self, to: &mut Mixer) {
+        // Spelled out, so that a new field asks to be considered. The way fields and the
+        // grid follow from the rest, and events only tell what has happened.
+        let Self {
+            tick,
+            map,
+            players,
+            entities,
+            storm,
+            rules,
+            suns,
+            craters,
+            charges,
+            events: _,
+            next_id,
+            minds,
+            docks,
+            nav: _,
+            nav_dirty,
+            grid: _,
+            fog,
+            rng,
+            weather,
+            ai,
+            last_alert,
+            #[cfg(test)]
+                no_defeat: _,
+        } = self;
+        tick.feed(to);
+        map.feed(to);
+        players.feed(to);
+        entities.feed(to);
+        storm.feed(to);
+        rules.feed(to);
+        suns.feed(to);
+        craters.feed(to);
+        charges.feed(to);
+        next_id.feed(to);
+        minds.feed(to);
+        docks.feed(to);
+        nav_dirty.feed(to);
+        fog.feed(to);
+        rng.feed(to);
+        weather.feed(to);
+        ai.feed(to);
+        last_alert.feed(to);
+    }
+}
+
 /// Top-left tile of a footprint centred on `pos`.
 pub(crate) fn top_left(kind: Kind, pos: V2) -> Tile {
     let (w, h) = stats(kind).footprint;
@@ -63,7 +117,7 @@ pub(crate) fn surface_distance(from: V2, e: &Entity) -> f32 {
             let (w, h) = stats(e.kind).footprint;
             let dx = ((from.x - e.pos.x).abs() - w as f32 * 0.5).max(0.0);
             let dy = ((from.y - e.pos.y).abs() - h as f32 * 0.5).max(0.0);
-            dx.hypot(dy)
+            exact::hypot(dx, dy)
         }
     }
 }
@@ -84,6 +138,16 @@ impl World {
             ..Rules::default()
         };
         Self::skirmish_by(rules, seed, human, ai)
+    }
+
+    /// A match between two people. Two machines that feed it the same commands on the same
+    /// ticks go through the same match.
+    pub fn duel(rules: Rules, seed: u64, factions: [Faction; 2]) -> Self {
+        let mut world = Self::skirmish_by(rules, seed, factions[0], factions[1]);
+        for player in &mut world.players {
+            player.is_ai = false;
+        }
+        world
     }
 
     pub fn skirmish_by(rules: Rules, seed: u64, human: Faction, ai: Faction) -> Self {
@@ -306,6 +370,16 @@ impl World {
                 fog.reveal(e.pos, sight, storm);
             }
         }
+        for e in &self.entities {
+            for (i, player) in self.players.iter().enumerate().take(2) {
+                if matches!(e.kind, Kind::Unit(_))
+                    && self.can_see(player.id, e)
+                    && let Some(mind) = self.minds.get_mut(&e.id)
+                {
+                    mind.seen[i] = self.tick;
+                }
+            }
+        }
     }
 
     fn check_defeat(&mut self) {
@@ -348,6 +422,19 @@ impl World {
         }
     }
 
+    /// Whether the screen of `player` should show this entity: what is in sight, and
+    /// units that left it a moment ago. Sight ends at whole tiles, so a unit on its
+    /// edge would otherwise blink with every step of whoever is looking. The rules
+    /// themselves go by real sight.
+    pub fn shows(&self, player: PlayerId, e: &Entity) -> bool {
+        let lately = || {
+            let seen = self.minds.get(&e.id)?.seen;
+            let last = *seen.get(player.0 as usize)?;
+            Some(last > 0 && self.tick < last + LINGER)
+        };
+        self.can_see(player, e) || lately().unwrap_or(false)
+    }
+
     /// Events since the last call.
     pub fn drain_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
@@ -355,6 +442,14 @@ impl World {
 
     pub fn entity(&self, id: EntityId) -> Option<&Entity> {
         self.index_of(id).map(|i| &self.entities[i])
+    }
+
+    /// Shows `player` the whole map until the next tick. For scenery, not for a match.
+    pub fn lift_fog(&mut self, player: PlayerId) {
+        let (width, height) = (self.map.width as f32, self.map.height as f32);
+        if let Some(fog) = self.fog.get_mut(player.0 as usize) {
+            fog.reveal(V2::new(width * 0.5, height * 0.5), width.max(height), None);
+        }
     }
 
     pub fn visibility(&self, player: PlayerId, tile: Tile) -> Visibility {

@@ -73,6 +73,10 @@ impl World {
         kind: StructureKind,
         at: Tile,
     ) -> Result<(), PlaceError> {
+        // Comes first: the sums below are only safe near the map.
+        if self.map.get(at).is_none() {
+            return Err(PlaceError::OutOfBounds);
+        }
         let (w, h) = stats(Kind::Structure(kind)).footprint;
         let tiles = || (0..h).flat_map(move |y| (0..w).map(move |x| Tile::new(at.x + x, at.y + y)));
         if tiles().any(|t| self.map.get(t).is_none()) {
@@ -104,9 +108,16 @@ impl World {
             }
         }
         if near {
+            return Ok(());
+        }
+        // An Anchor starts a base of its own wherever somebody is there to mark the spot.
+        if kind != StructureKind::Anchor {
+            return Err(PlaceError::TooFarFromBase);
+        }
+        if tiles().all(|t| self.visibility(player, t) == Visibility::Visible) {
             Ok(())
         } else {
-            Err(PlaceError::TooFarFromBase)
+            Err(PlaceError::NotScouted)
         }
     }
 

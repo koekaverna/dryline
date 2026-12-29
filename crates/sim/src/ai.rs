@@ -8,6 +8,7 @@ mod war;
 
 use crate::World;
 use crate::api::*;
+use crate::digest::digest_fields;
 use crate::world::is_built;
 
 pub(crate) use level::Profile;
@@ -36,6 +37,9 @@ pub struct Ai {
     built: usize,
     probe: usize,
 }
+
+digest_fields!(Ai { raiders, next_raid, raids, flankers, flank_via, attackers, hiding, known,
+    fleeing, wake, waves, next_wave, built, probe } skip { profile });
 
 struct View {
     me: PlayerId,

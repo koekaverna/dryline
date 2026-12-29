@@ -88,10 +88,10 @@ const fn unit(kind: UnitKind) -> Stats {
             name: "Heron",
             cost: 800,
             build_ticks: 380,
-            hp: 160.0,
+            hp: 280.0,
             sight: 7.0,
             speed: 1.4,
-            weapon: weapon(80.0, 11.0, 4.0, 90, 1.3),
+            weapon: weapon(90.0, 11.0, 4.0, 80, 1.0),
             requires: &[Foundry, Spire],
             ..base
         },
@@ -167,11 +167,11 @@ const fn structure(kind: StructureKind) -> Stats {
             name: "Lance",
             cost: 450,
             build_ticks: 140,
-            hp: 600.0,
+            hp: 900.0,
             sight: 8.0,
             footprint: (1, 1),
             power: -15,
-            weapon: weapon(30.0, 7.0, 0.0, 24, 0.0),
+            weapon: weapon(36.0, 7.0, 0.0, 24, 0.0),
             requires: &[Kiln],
             ..base
         },
@@ -192,12 +192,14 @@ const fn structure(kind: StructureKind) -> Stats {
 pub const fn damage_factor(attacker: Kind, target: Kind) -> f32 {
     use UnitKind::*;
     match (attacker, target) {
-        (Kind::Unit(Jackal), Kind::Unit(Heron)) => 1.8,
         (Kind::Unit(Jackal), Kind::Unit(Mastiff)) => 0.6,
         (Kind::Unit(Jackal), Kind::Structure(_)) => 0.4,
+        (Kind::Unit(Mastiff), Kind::Structure(StructureKind::Lance)) => 1.1,
         (Kind::Unit(Mastiff), Kind::Structure(_)) => 1.2,
+        (Kind::Unit(Heron), Kind::Unit(Mastiff)) => 1.5,
+        (Kind::Unit(Heron), Kind::Unit(Jackal)) => 0.9,
+        (Kind::Unit(Heron), Kind::Structure(StructureKind::Lance)) => 1.8,
         (Kind::Unit(Heron), Kind::Structure(_)) => 1.5,
-        (Kind::Unit(Heron), Kind::Unit(Jackal)) => 0.6,
         _ => 1.0,
     }
 }

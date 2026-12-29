@@ -4,6 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use crate::World;
 use crate::api::*;
+use crate::exact;
 use crate::nav::ground_speed;
 use crate::stats::{stats, traits};
 use crate::storm::DRAG;
@@ -21,7 +22,8 @@ pub fn turn(from: f32, to: f32, limit: f32) -> f32 {
 }
 
 pub fn heading(angle: f32) -> V2 {
-    V2::new(angle.cos(), angle.sin())
+    let (sin, cos) = exact::sin_cos(angle);
+    V2::new(cos, sin)
 }
 
 /// Body and turret turn rates in radians per second.
@@ -66,7 +68,7 @@ impl World {
         let facing = turn(facing, to.angle(), turn_rates(e.kind).0 * TICK_SECONDS);
         let off = wrap(to.angle() - facing).abs();
         // Swing round before driving off, so units do not orbit their target.
-        let align = if off > 1.0 { 0.0 } else { off.cos() };
+        let align = if off > 1.0 { 0.0 } else { exact::cos(off) };
         let drag = if self.exposed(pos) { DRAG } else { 1.0 };
         let mut step = s.speed * trait_speed * ground * drag * align * TICK_SECONDS;
         if target == goal {

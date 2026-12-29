@@ -108,14 +108,15 @@ fn splash_hurts_neighbours_but_never_friends() {
 #[test]
 fn idle_units_defend_themselves_even_against_fire_from_beyond_sight() {
     let mut w = arena();
-    let guard = unit(&mut w, P0, UnitKind::Mastiff, 30.5, 30.5);
-    // A building out of the guard's reach spots for a Heron the guard cannot see.
+    // Three, because a Heron is more than a match for one.
+    let guards = [29.0, 30.5, 32.0].map(|y| unit(&mut w, P0, UnitKind::Mastiff, 30.5, y));
+    // A building out of the guards' reach spots for a Heron they cannot see.
     building(&mut w, P1, StructureKind::Anchor, 29, 37);
     let heron = unit(&mut w, P1, UnitKind::Heron, 40.5, 30.5);
     run(&mut w, 8);
     assert_eq!(w.visibility(P0, Tile::new(40, 30)), Visibility::Hidden);
     run_until(&mut w, 600, |w, _| w.entity(heron).is_none());
-    assert!(w.entity(guard).is_some());
+    assert!(guards.iter().any(|&g| w.entity(g).is_some()));
 }
 
 #[test]

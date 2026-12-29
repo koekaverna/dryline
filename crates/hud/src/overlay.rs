@@ -8,7 +8,8 @@ use crate::build;
 use crate::camera::View;
 use crate::control::{Hover, Markers, Mode, Selecting};
 use crate::gamepad::Radial;
-use crate::icons::{Icon, Icons};
+use crate::art::{Art, Gallery};
+use crate::icons::Reticle;
 use crate::input::{Device, Pointer};
 use crate::orders::OrderKind;
 use crate::pick;
@@ -52,9 +53,9 @@ struct GhostMaterials {
 
 const BARS: usize = 96;
 const GHOSTS: usize = 9;
-/// Size of our cursor, and where in it the tip is, as in `Icon::Hand`.
+/// Size of our cursor, and where in it the tip is, as in `Art::Cursor`.
 const HAND: f32 = 34.0;
-const HAND_TIP: Vec2 = Vec2::new(10.0 / 64.0 * HAND, 8.0 / 64.0 * HAND);
+const HAND_TIP: Vec2 = Vec2::new(6.0 / 96.0 * HAND, 6.0 / 96.0 * HAND);
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_gizmo_group::<Halo>()
@@ -72,7 +73,7 @@ fn configure(mut store: ResMut<GizmoConfigStore>) {
     line.line.width = 2.2;
 }
 
-fn spawn_nodes(mut commands: Commands, font: Res<UiFont>, icons: Res<Icons>) {
+fn spawn_nodes(mut commands: Commands, font: Res<UiFont>, reticle: Res<Reticle>, art: Res<Gallery>) {
     let hidden = || Node { position_type: PositionType::Absolute, display: Display::None, ..default() };
     for i in 0..BARS {
         commands.spawn((
@@ -105,18 +106,14 @@ fn spawn_nodes(mut commands: Commands, font: Res<UiFont>, icons: Res<Icons>) {
     commands.spawn((
         PadCursor,
         Node { width: Val::Px(34.0), height: Val::Px(34.0), ..hidden() },
-        ImageNode::new(icons.get(Icon::Cursor)).with_color(AMBER),
+        ImageNode::new(reticle.0.clone()).with_color(AMBER),
         GlobalZIndex(70),
     ));
-    let whole = Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() };
     commands.spawn((
         OwnCursor,
         Node { width: Val::Px(HAND), height: Val::Px(HAND), ..hidden() },
+        art.picture(Art::Cursor),
         GlobalZIndex(80),
-        children![
-            (whole.clone(), ImageNode::new(icons.get(Icon::HandEdge)).with_color(Color::srgb(0.02, 0.03, 0.035))),
-            (whole, ImageNode::new(icons.get(Icon::Hand)).with_color(INK)),
-        ],
     ));
 }
 
@@ -175,7 +172,7 @@ fn rings(
     mut halo: Gizmos<Halo>,
     mut line: Gizmos<Etched>,
 ) {
-    if *screen.get() == Screen::Menu {
+    if screen.get().is_outside() {
         return;
     }
     let hovered = hover.entity.filter(|id| !selection.0.contains(id));
@@ -309,7 +306,7 @@ fn bars(
     mut cargos: Query<(&CargoFill, &mut Node), (Without<Bar>, Without<BarFill>)>,
 ) {
     let mut data = Vec::new();
-    if *screen.get() != Screen::Menu {
+    if !screen.get().is_outside() {
         for e in &sim.world.entities {
             let selected = selection.0.contains(&e.id);
             let max = stats(e.kind).hp;

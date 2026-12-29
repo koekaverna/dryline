@@ -2,6 +2,8 @@
 
 use std::ops::{Add, Mul, Sub};
 
+use crate::exact;
+
 pub const TICK_HZ: u32 = 20;
 pub const TICK_SECONDS: f32 = 1.0 / TICK_HZ as f32;
 
@@ -15,14 +17,18 @@ impl V2 {
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
+
     pub fn length(self) -> f32 {
-        self.x.hypot(self.y)
+        exact::hypot(self.x, self.y)
     }
     pub fn distance(self, other: Self) -> f32 {
         (self - other).length()
     }
     pub fn angle(self) -> f32 {
-        self.y.atan2(self.x)
+        exact::atan2(self.y, self.x)
     }
 }
 
@@ -293,6 +299,8 @@ pub enum PlaceError {
     NeedsRock,
     Occupied,
     TooFarFromBase,
+    /// An Anchor away from the base needs a machine of its owner in sight of the site.
+    NotScouted,
     NothingReady,
 }
 

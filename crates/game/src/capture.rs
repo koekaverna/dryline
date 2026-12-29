@@ -9,7 +9,9 @@
 //! `--view crucible` waits for a charged Crucible and looks at it; with `--sun` it is
 //! the one that launches, and the camera moves on to the target halfway.
 //! `--last` leaves the enemy only what that missile will destroy, so it ends the match.
+//! `--menu` stays in the menu.
 //! `--bench` turns vsync off and reports frame times, over `--for SECONDS`.
+//! Matches over the network that play themselves: see `rehearsal.rs`.
 //! In a browser, built with `--features capture`, the same words go after the
 //! address: `/#--bench&--sun&9.5`.
 
@@ -56,6 +58,7 @@ fn arguments() -> Vec<String> {
 
 pub fn plugin(app: &mut App) {
     let args = arguments();
+    crate::rehearsal::plugin(app, &args);
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
     let number = |name: &str, default: f32| value(name).and_then(|v| v.parse().ok()).unwrap_or(default);
     let path = value("--shot").map(PathBuf::from);
@@ -76,6 +79,7 @@ pub fn plugin(app: &mut App) {
     // Windows without focus are held at 60 frames per second otherwise.
     app.insert_resource(WinitSettings::continuous());
     let settle = number("--settle", 10.0);
+    let menu = args.iter().any(|a| a == "--menu");
     let mut more: Vec<f32> = value("--sun").map_or(Vec::new(), |v| v.split(',').filter_map(|t| t.parse().ok()).collect());
     let sun = (!more.is_empty()).then(|| if bench { more[0] } else { 0.0 });
     if bench {
@@ -96,8 +100,10 @@ pub fn plugin(app: &mut App) {
         more,
         taken: false,
     })
-    .add_systems(PostStartup, |setup: Res<Setup>, mut start: MessageWriter<StartMatch>| {
-        start.write(StartMatch(*setup));
+    .add_systems(PostStartup, move |setup: Res<Setup>, mut start: MessageWriter<StartMatch>| {
+        if !menu {
+            start.write(StartMatch(*setup));
+        }
     })
     .add_systems(PreUpdate, fast_forward)
     .add_systems(Update, (shoot, launch_sun, (follow_storm, look_at_base).before(HudSet::Camera)));

@@ -201,6 +201,7 @@ mod tests {
             ai: Faction::Cinder,
             difficulty: default(),
             small_sun: true,
+            seat: None,
         }));
         app.update();
         assert_eq!(live(&app), [0; 5]);
@@ -236,7 +237,7 @@ mod tests {
         assert!(live < particles::CAPACITY, "{live}");
         assert!(!app.world().resource::<SunShow>().is_quiet());
         assert!(app.world().resource::<CameraShake>().0 <= 1.0);
-        app.world_mut().write_message(MatchStarted(Setup { seed: 2, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Default::default(), small_sun: true }));
+        app.world_mut().write_message(MatchStarted(Setup { seed: 2, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Default::default(), small_sun: true, seat: None }));
         app.update();
         assert!(app.world().resource::<SunShow>().is_quiet());
         assert_eq!(app.world().resource::<Fx>().quake, 0.0);
@@ -265,7 +266,7 @@ mod tests {
         assert!(heights.len() > 60, "{}", heights.len());
         let widest = heights.windows(2).map(|w| w[1] - w[0]).fold(0.0, f32::max);
         assert!(widest < 0.6, "a gap of {widest} tiles in the column");
-        app.world_mut().write_message(MatchStarted(Setup { seed: 2, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Default::default(), small_sun: true }));
+        app.world_mut().write_message(MatchStarted(Setup { seed: 2, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Default::default(), small_sun: true, seat: None }));
         app.world_mut().resource_mut::<Sim>().world.suns.clear();
         app.update();
         assert!(app.world().resource::<SunShow>().is_quiet());

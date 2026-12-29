@@ -132,6 +132,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let lamp_level = f32((tag >> 10u) & 63u) / 63.0;
     let beacon_level = f32((tag >> 16u) & 63u) / 63.0;
     let heat_level = f32((tag >> 23u) & 63u) / 63.0;
+    // A unit on its way into sight or out of it is see-through.
+    let presence = select(1.0, lamp_level, (tag & (1u << 30u)) != 0u);
 
     let code = in.color.a * 16.0;
     var material = u32(floor(code));
@@ -253,7 +255,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let runs = streaks * smoothstep(0.1, 0.0, fract(-h / 0.42)) * 0.35;
         color = mix(color, vec3(0.03, 0.026, 0.022), clamp(soot * 0.65 + runs, 0.0, 0.8));
         roughness = mix(roughness, 0.8, soot);
-        if material == FROST && lamp_level > 0.0 {
+        if material == FROST && driven && lamp_level > 0.0 {
             // Ice gathers in bands on the cold tank, ragged at the edges, and thins
             // to a speckle between them.
             let ragged = (sandy.a - 0.5) * 0.22 + (surface.b - 0.5) * 0.1;
@@ -401,5 +403,6 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     out.color = apply_pbr_lighting(pbr_input);
     out.color = vec4(out.color.rgb + glow, 1.0);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    out.color.a = presence;
     return out;
 }

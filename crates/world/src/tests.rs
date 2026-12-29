@@ -158,7 +158,7 @@ fn a_new_match_rebuilds_the_terrain() {
     for seed in [11, 12, 13] {
         app.world_mut().resource_mut::<Sim>().world = World::skirmish(seed, human, ai);
         assert!(worst_gap(&mut app) > 0.3, "seed {seed} should differ from the old terrain");
-        app.world_mut().write_message(MatchStarted(Setup { seed, human, ai, difficulty: default(), small_sun: true }));
+        app.world_mut().write_message(MatchStarted(Setup { seed, human, ai, difficulty: default(), small_sun: true, seat: None }));
         for _ in 0..4 {
             app.update();
         }

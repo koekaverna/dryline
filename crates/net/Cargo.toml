@@ -1,0 +1,36 @@
+[package]
+name = "dryline-net"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dryline-sim = { path = "../sim" }
+
+# WebRTC without a C toolchain: Windows brings the encryption.
+[target.'cfg(windows)'.dependencies]
+str0m = { version = "0.26.0", default-features = false, features = ["wincrypto"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.108"
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
+version = "0.3.108"
+features = [
+    "MessageEvent",
+    "Performance",
+    "RtcConfiguration",
+    "RtcDataChannel",
+    "RtcDataChannelInit",
+    "RtcDataChannelType",
+    "RtcIceCandidateInit",
+    "RtcIceGatheringState",
+    "RtcIceServer",
+    "RtcPeerConnection",
+    "RtcPeerConnectionState",
+    "RtcSdpType",
+    "RtcSessionDescription",
+    "RtcSessionDescriptionInit",
+    "Window",
+]

@@ -2,15 +2,17 @@
 
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::input::ButtonState;
-use bevy::input::gamepad::{GamepadConnection, GamepadConnectionEvent, RawGamepadButtonChangedEvent, RawGamepadEvent};
+use bevy::input::gamepad::{GamepadConnection, GamepadConnectionEvent, RawGamepadAxisChangedEvent, RawGamepadButtonChangedEvent, RawGamepadEvent};
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::CursorMoved;
 use dryline_hud::camera::View;
-use dryline_hud::{Rig, Screen, Setup, StartMatch};
-use dryline_sim::{Command, EntityId, Kind, PlayerId, StructureKind, Tile, UnitKind, V2, World};
+use dryline_hud::strings::{S, tr};
+use dryline_hud::{Lang, Rig, Screen, Setup, StartMatch};
+use dryline_sim::{Command, EntityId, Faction, Kind, PlayerId, StructureKind, Tile, UnitKind, V2, World};
+use dryline_view::online::{Online, Table};
 use dryline_view::{MainCamera, Sim};
 
 #[derive(Resource)]
@@ -68,10 +70,14 @@ fn command(sim: &mut World, c: Command) {
     sim.step(&[(PlayerId(0), c)]);
 }
 
-/// The legal site nearest to the Anchor.
+/// The legal site nearest to the first Anchor.
 pub fn site(sim: &World, kind: StructureKind) -> Option<Tile> {
     let base = sim.entities.iter().find(|e| e.owner == PlayerId(0) && e.kind == Kind::Structure(StructureKind::Anchor))?;
-    let c = Tile::containing(base.pos);
+    site_near(sim, kind, base.pos)
+}
+
+fn site_near(sim: &World, kind: StructureKind, centre: V2) -> Option<Tile> {
+    let c = Tile::containing(centre);
     let mut spots: Vec<Tile> = (-12..=12).flat_map(|y| (-12..=12).map(move |x| Tile::new(c.x + x, c.y + y))).collect();
     spots.sort_by_key(|t| (t.x - c.x).pow(2) + (t.y - c.y).pow(2));
     // Leave a lane around the base so units can pass.
@@ -79,6 +85,11 @@ pub fn site(sim: &World, kind: StructureKind) -> Option<Tile> {
 }
 
 fn raise(sim: &mut World, kind: StructureKind) {
+    let home = sim.entities.iter().find(|e| e.owner == PlayerId(0) && e.kind == Kind::Structure(StructureKind::Anchor)).map(|e| e.pos);
+    raise_near(sim, kind, home.unwrap_or_default());
+}
+
+fn raise_near(sim: &mut World, kind: StructureKind, centre: V2) {
     command(sim, Command::Build(Kind::Structure(kind)));
     for _ in 0..40 {
         run(sim, 100);
@@ -86,7 +97,7 @@ fn raise(sim: &mut World, kind: StructureKind) {
             break;
         }
     }
-    if let Some(at) = site(sim, kind) {
+    if let Some(at) = site_near(sim, kind, centre) {
         command(sim, Command::Place { kind, at });
         run(sim, 100);
     }
@@ -125,6 +136,38 @@ fn develop(sim: &mut World) {
     command(sim, Command::Build(Kind::Unit(UnitKind::Jackal)));
     run(sim, 90);
     sim.players[0].credits = 2150;
+}
+
+/// A second base on the plateau of the own flank, the way a player starts one.
+fn settle(sim: &mut World) {
+    use StructureKind::*;
+    let there = sim.map.outposts()[0];
+    sim.players[0].credits = 60_000;
+    let scouts = own(sim, Kind::Unit(UnitKind::Mastiff));
+    command(sim, Command::AttackMove { units: scouts, to: there + V2::new(5.0, 0.0) });
+    run(sim, 900);
+    for kind in [Anchor, Kiln, Vane, Foundry, Lance, Lance] {
+        raise_near(sim, kind, there);
+    }
+    let near = sim.entities.iter().filter(|e| matches!(e.kind, Kind::Structure(_)) && e.pos.distance(there) < 14.0).count();
+    println!("second base: {near} buildings");
+    sim.players[0].credits = 2150;
+}
+
+/// A live front whose edge has just passed the Spire, so it stays jammed for the picture
+/// whichever way the front is heading.
+fn jam(sim: &mut World) {
+    while sim.storm.is_none() {
+        run(sim, 10);
+    }
+    // Harmless until it has gathered.
+    run(sim, 420);
+    let spire = own(sim, Kind::Structure(StructureKind::Spire)).first().and_then(|&id| sim.entity(id)).map(|e| e.pos);
+    if let (Some(storm), Some(at)) = (&mut sim.storm, spire) {
+        storm.center = at + V2::new(storm.radius - 3.0, 3.0);
+    }
+    run(sim, 1);
+    println!("radar: {:?}", sim.radar(PlayerId(0)));
 }
 
 /// Adds a Crucible to a base that has everything it needs.
@@ -191,7 +234,10 @@ fn direct(world: &mut bevy::ecs::world::World) {
         }
         return;
     }
-    if frame == 3 && scene != "menu" {
+    let outside = scene == "menu" || scene.starts_with("lobby");
+    if frame == 3 && scene.starts_with("net") {
+        sit_down(world);
+    } else if frame == 3 && !outside {
         let setup = *world.resource::<Setup>();
         world.write_message(StartMatch(setup));
     }
@@ -201,7 +247,21 @@ fn direct(world: &mut bevy::ecs::world::World) {
     if frame >= 8 {
         act(world, &scene, frame);
     }
-    if frame == 90 {
+    if scene != "net-wait" || frame < 120 {
+        answer(world);
+    }
+    // The result comes only when the last explosion has burnt out.
+    let when = match scene.as_str() {
+        "victory" | "defeat" | "net-result" => 700,
+        // A code takes a moment to be made.
+        "lobby-invitation" | "lobby-reply" => 900,
+        "net-wait" => 500,
+        _ => 90,
+    };
+    if frame == when {
+        let sim = world.resource::<Sim>();
+        let storm = sim.world.storm.map(|s| (s.center, s.radius));
+        println!("radar in the picture: {:?}, storm {storm:?}", sim.world.radar(sim.local));
         let image = world.resource::<Canvas>().0.clone();
         let path = world.resource::<Plan>().path.clone();
         world
@@ -209,13 +269,21 @@ fn direct(world: &mut bevy::ecs::world::World) {
             .observe(save_to_disk(path))
             .observe(|_: On<ScreenshotCaptured>, mut plan: ResMut<Plan>| plan.saved = Some(plan.frame));
     }
-    if frame > 600 {
+    if frame > 1500 {
         world.write_message(AppExit::error());
     }
 }
 
 fn prepare(world: &mut bevy::ecs::world::World, scene: &str) {
-    if matches!(scene, "menu" | "start") {
+    if matches!(scene, "menu" | "start") || scene.starts_with("lobby") {
+        return;
+    }
+    if scene.starts_with("net") {
+        if scene == "net-result" {
+            // Both worlds are given the same end.
+            world.resource_mut::<Sim>().world.entities.retain(|e| e.owner == PlayerId(0));
+            world.non_send_mut::<Friend>().1.entities.retain(|e| e.owner == PlayerId(0));
+        }
         return;
     }
     let mut sim = world.resource_mut::<Sim>();
@@ -242,6 +310,12 @@ fn prepare(world: &mut bevy::ecs::world::World, scene: &str) {
                     storm.center = base + V2::new(22.0, 6.0);
                     storm.velocity = V2::new(-1.7, -0.3);
                 }
+            }
+            if scene == "jammed" {
+                jam(sim);
+            }
+            if scene == "second" {
+                settle(sim);
             }
             if scene.starts_with("queue") {
                 sim.players[0].credits = 20_000;
@@ -439,23 +513,68 @@ fn act(world: &mut bevy::ecs::world::World, scene: &str, frame: u32) {
                 move_cursor(world, at);
             }
         }
-        "radial" | "pad" => {
+        // "radial-anchor" also pushes the stick towards that card.
+        "radial" | "radial-anchor" | "pad" => {
             if frame == 9 {
                 let pad = world.spawn_empty().id();
                 world.insert_resource(Pad(pad));
                 let connection = GamepadConnection::Connected { name: "test".into(), vendor_id: None, product_id: None };
                 world.write_message(GamepadConnectionEvent { gamepad: pad, connection });
             }
-            let button = if scene == "radial" { GamepadButton::North } else { GamepadButton::DPadUp };
+            let button = if scene.starts_with("radial") { GamepadButton::North } else { GamepadButton::DPadUp };
             if frame == 14 || frame == 16 {
                 let pad = world.resource::<Pad>().0;
                 let value = if frame == 14 { 1.0 } else { 0.0 };
                 world.write_message(RawGamepadEvent::Button(RawGamepadButtonChangedEvent { gamepad: pad, button, value }));
             }
+            if frame == 20 && scene == "radial-anchor" {
+                let gamepad = world.resource::<Pad>().0;
+                // The sixth of eleven cards.
+                let turn = 5.0 / 11.0 * std::f32::consts::TAU;
+                for (axis, value) in [(GamepadAxis::LeftStickX, turn.sin()), (GamepadAxis::LeftStickY, turn.cos())] {
+                    world.write_message(RawGamepadEvent::Axis(RawGamepadAxisChangedEvent { gamepad, axis, value }));
+                }
+            }
         }
-        "pause" => {
+        "second" => {
+            let there = world.resource::<Sim>().world.map.outposts()[0];
+            if frame == 10 {
+                world.resource_mut::<Rig>().focus = Vec2::new(there.x, there.y);
+            }
+        }
+        // "tip-Heron" points at that card in the tray.
+        _ if scene.starts_with("tip-") => {
+            if frame == 40 {
+                let at = card_at(world, &scene[4..]);
+                move_cursor(world, at);
+            }
+        }
+        "pause" | "net-pause" => {
             if frame == 40 {
                 world.resource_mut::<NextState<Screen>>().set(Screen::Paused);
+            }
+        }
+        "net-gone" => {
+            if frame == 60 {
+                world.remove_non_send::<Friend>();
+            }
+        }
+        "lobby" | "lobby-invitation" | "lobby-reply" => {
+            let at = caption(world, S::Online);
+            click(world, at, MouseButton::Left, 30);
+            if scene == "lobby-invitation" {
+                let at = caption(world, S::HostTable);
+                click(world, at, MouseButton::Left, 60);
+            }
+            if scene == "lobby-reply" {
+                let setup = *world.resource::<Setup>();
+                if frame == 60 {
+                    world.insert_non_send(Inviting(Some(Online::host(setup))));
+                }
+                let code = world.get_non_send::<Inviting>().and_then(|i| i.0.as_ref()?.code());
+                if let Some(code) = code.filter(|_| world.non_send::<Table>().0.is_none()) {
+                    world.non_send_mut::<Table>().0 = Some(Online::join(&code, setup).expect("a fresh invitation"));
+                }
             }
         }
         _ => {}
@@ -464,3 +583,53 @@ fn act(world: &mut bevy::ecs::world::World, scene: &str, frame: u32) {
 
 #[derive(Resource)]
 struct Pad(Entity);
+
+/// Centre of a card in the tray, by the name of what it builds.
+fn card_at(world: &mut bevy::ecs::world::World, kind: &str) -> Vec2 {
+    let names = [format!("card Unit({kind})"), format!("card Structure({kind})")];
+    let mut cards = world.query::<(&Name, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+    // The other one, in the gamepad's wheel, is hidden and has no size.
+    let shown = cards.iter(world).find(|(n, node, _)| names.iter().any(|w| w == n.as_str()) && node.size.x > 0.0);
+    let at = shown.map_or(Vec2::ZERO, |(_, _, at)| at.translation);
+    let pixels = world.resource::<Assets<Image>>().get(&world.resource::<Canvas>().0).map_or(1.0, |i| i.width() as f32);
+    at * world.resource::<View>().size.x / pixels
+}
+
+/// Someone who invites us.
+struct Inviting(Option<Online>);
+
+/// The other player of a match over the network, who does nothing.
+struct Friend(Online, World);
+
+fn sit_down(world: &mut bevy::ecs::world::World) {
+    let mine = *world.resource::<Setup>();
+    let theirs = Setup { human: Faction::Cinder, ..mine };
+    let [us, them] = Online::pair(mine, theirs);
+    world.non_send_mut::<Table>().0 = Some(us);
+    world.insert_non_send(Friend(them, theirs.world()));
+}
+
+/// Lets the other player keep up with us.
+fn answer(world: &mut bevy::ecs::world::World) {
+    let now = world.resource::<Time<Real>>().elapsed_secs_f64();
+    let tick = world.resource::<Sim>().world.tick;
+    let Some(mut friend) = world.get_non_send_mut::<Friend>() else { return };
+    let Friend(online, theirs) = &mut *friend;
+    online.hear(now);
+    if let Some(setup) = online.take_start() {
+        *theirs = setup.world();
+    }
+    if theirs.tick <= tick {
+        online.play(theirs, Vec::new());
+    }
+    online.speak(now);
+}
+
+/// Centre of the text on a button or line, if it is on screen.
+fn caption(world: &mut bevy::ecs::world::World, s: S) -> Vec2 {
+    let lang = *world.resource::<Lang>();
+    let mut texts = world.query::<(&Text, &ComputedNode, &bevy::ui::UiGlobalTransform)>();
+    let at = texts.iter(world).find(|(text, ..)| text.0 == tr(lang, s)).map_or(Vec2::ZERO, |(_, _, at)| at.translation);
+    let pixels = world.resource::<Assets<Image>>().get(&world.resource::<Canvas>().0).map_or(1.0, |i| i.width() as f32);
+    at * world.resource::<View>().size.x / pixels
+}

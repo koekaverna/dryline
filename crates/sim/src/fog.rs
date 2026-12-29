@@ -1,6 +1,7 @@
 //! What each player has seen and can see.
 
 use crate::api::{Tile, V2, Visibility};
+use crate::digest::{Digest, Mixer};
 use crate::storm::MURK;
 
 #[derive(Clone, Debug)]
@@ -8,6 +9,14 @@ pub struct Fog {
     width: i32,
     height: i32,
     seen: Vec<Visibility>,
+}
+
+impl Digest for Fog {
+    fn feed(&self, to: &mut Mixer) {
+        for tiles in self.seen.chunks(32) {
+            to.add(tiles.iter().fold(0, |sum, &v| sum << 2 | v as u64));
+        }
+    }
 }
 
 impl Fog {

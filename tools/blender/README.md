@@ -81,3 +81,18 @@ Silhouettes, pivots and names are those of the first pass. Added on top: lifted 
 hinges, hoses and cable bundles, ladders, rails, tool boxes, tow hooks, louvred vents, optics,
 springs and pistons; doors, cabinets, coolers, valves and anchor bolts on structures; a
 half-built chassis in the Foundry bay; branching fulgurite in the Gleaner and the Kiln.
+
+## Interface art (`assets/ui`)
+The icons, emblems, frames and titles are drawn by `ui/`: a small 2.5D renderer in numpy and
+Pillow (no Blender), lit from the upper left like a low sun.
+
+    cd tools/blender/ui
+    python -B build.py                      # everything; or frames.py, icons.py [NAME ...], title.py [ru en]
+    python -B sheet.py OUT.png              # contact sheet, plus OUT_alpha.png over black, white and sand
+
+- `panel.png` is a nine-slice with 48 px corners, `button*.png` with 28 px corners. Their
+  stretch ranges are exactly uniform.
+- `card*.png` is one 256 px picture, stretched whole. The picture window ends at the brass ledge, y = 184;
+  name and price go below it.
+- The faction emblems repeat the signs of the decal atlas (see Markings).
+- The titles start from the outlines of Fira Sans Medium (OFL). The only other input is code.

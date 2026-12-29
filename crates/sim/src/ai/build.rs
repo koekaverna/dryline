@@ -7,8 +7,9 @@ use crate::stats::stats;
 use crate::storm::ROD_REACH;
 use crate::world::top_left;
 
-/// Soldiers wanted in hand before saving for a Crucible.
+/// Soldiers wanted in hand before saving for a Spire, and for the much dearer Crucible.
 const GUARD: usize = 3;
+const SUN_GUARD: usize = 6;
 
 impl Ai {
     /// The next structure worth having, and whether units should wait for it.
@@ -43,15 +44,17 @@ impl Ai {
         if let Some(want) = self.crucible_step(world, view, made - used) {
             return Some(want);
         }
-        if have(Kiln) < level.kilns && (p.credits > 2500 || minutes >= level.second_kiln_from) {
-            // Worth saving for: each one is another dock.
-            return Some((Kiln, have(Kiln) < 2 && minutes >= level.second_kiln_from));
+        // The second one is worth saving for: it is another dock. Further ones wait for
+        // spare money, or they would hold up everything below.
+        let second = have(Kiln) < 2 && minutes >= level.second_kiln_from;
+        if have(Kiln) < level.kilns && (p.credits > 2500 || second) {
+            return Some((Kiln, second));
         }
         if have(Lance) < 1 && minutes >= level.lance_from {
             return Some((Lance, false));
         }
         if have(Spire) == 0 && minutes >= level.spire_from {
-            return Some((Spire, false));
+            return Some((Spire, view.army.len() >= GUARD));
         }
         // Spare money goes into production lines, lightning rods and turrets.
         let lines = have(Foundry);
@@ -88,8 +91,8 @@ impl Ai {
         if !world.rules.small_sun || minutes < from || !standing || view.count(Crucible) > 0 {
             return None;
         }
-        // A token guard first, then every credit goes by: a slow save is the worst of both.
-        let guarded = view.army.len() >= GUARD;
+        // A guard first, then every credit goes by: a slow save is the worst of both.
+        let guarded = view.army.len() >= SUN_GUARD;
         if view.count(Spire) == 0 {
             return Some((Spire, guarded));
         }
@@ -224,12 +227,9 @@ impl Ai {
             .structures
             .iter()
             .any(|s| s.1 == StructureKind::Spire && s.3);
-        // Raiding levels want their first scout early.
-        let early = usize::from(level.raid.is_some());
-        let unit = match (self.built + early) % 5 {
-            1 => UnitKind::Jackal,
-            2 | 4 if spire => UnitKind::Heron,
-            _ => UnitKind::Mastiff,
+        let unit = match level.mix[self.built % level.mix.len()] {
+            UnitKind::Heron if !spire => UnitKind::Mastiff,
+            kind => kind,
         };
         if p.credits >= stats(Kind::Unit(unit)).cost {
             self.built += 1;

@@ -2,6 +2,8 @@
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "capture"))]
 mod capture;
+#[cfg(any(not(target_arch = "wasm32"), feature = "capture"))]
+mod rehearsal;
 
 use bevy::asset::AssetMetaCheck;
 use bevy::prelude::*;

@@ -64,7 +64,7 @@ impl World {
 
     pub(crate) fn kindle(&mut self, player: PlayerId, id: EntityId, at: V2) {
         if !self.can_kindle(player, id)
-            || !(at.x.is_finite() && at.y.is_finite())
+            || !at.is_finite()
             || self.map.get(Tile::containing(at)).is_none()
         {
             return;

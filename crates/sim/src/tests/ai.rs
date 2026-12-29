@@ -257,6 +257,44 @@ fn the_ai_holds_its_wave_until_the_storm_has_passed() {
     assert!(army.iter().all(|&id| w.entity(id).is_some()));
 }
 
+/// A player saw the attackers in their base freeze until the storm had gone by.
+#[test]
+fn the_ai_presses_its_attack_while_a_storm_crosses_the_base() {
+    let mut w = outpost();
+    rock(&mut w, 8, 8, 34, 34);
+    let mut targets = Vec::new();
+    for y in [12, 22, 32] {
+        for x in [12, 22, 32] {
+            targets.push(building(&mut w, P0, StructureKind::Foundry, x, y));
+        }
+    }
+    let attackers = soldiers(&mut w, P1, 8, 26.0, 28.0);
+    w.ai[1].attackers = attackers.clone();
+    w.weather = crate::storm::Weather::new(1.0);
+    w.launch(V2::new(0.0, 24.0), V2::new(96.0, 24.0));
+    let (mut idle, mut total, mut frozen, mut longest) = (0, 0, 0, 0);
+    while w.storm.is_some() && targets.iter().any(|&t| w.entity(t).is_some()) {
+        run(&mut w, 1);
+        let resting = |id: &EntityId| w.entity(*id).is_some_and(|e| e.activity == Activity::Idle);
+        let still = attackers.iter().filter(|id| resting(id)).count();
+        idle += still;
+        total += attackers.len();
+        frozen = if still * 2 > attackers.len() {
+            frozen + 1
+        } else {
+            0
+        };
+        longest = longest.max(frozen);
+    }
+    let left = targets.iter().filter(|&&t| w.entity(t).is_some()).count();
+    println!(
+        "STORM RAID: idle {:.0}%, most of them frozen for {:.1} s at worst, {left} of 9 buildings left",
+        100.0 * idle as f32 / total as f32,
+        longest as f32 / TICK_HZ as f32
+    );
+    assert!(longest < 4 * TICK_HZ, "frozen for {longest} ticks");
+}
+
 #[test]
 fn a_badly_outmatched_ai_group_falls_back() {
     let mut w = outpost();

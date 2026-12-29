@@ -5,4 +5,5 @@ edition.workspace = true
 
 [dependencies]
 bevy = "0.20.1"
+dryline-net = { path = "../net" }
 dryline-sim = { path = "../sim" }

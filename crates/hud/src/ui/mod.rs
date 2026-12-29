@@ -8,13 +8,15 @@ mod screens;
 use bevy::prelude::*;
 use bevy::text::FontSource;
 use bevy::ui::{ComputedStackIndex, UiGlobalTransform, UiScale};
+use dryline_sim::Faction;
 use dryline_view::MainCamera;
 
-use crate::HudSet;
+use crate::art::{Art, Gallery, Skin};
 use crate::camera::View;
 use crate::control::{Clicked, Hover, UiAction};
 use crate::input::Pointer;
-use crate::theme::{self, ETCH, UiFont};
+use crate::theme::{self, UiFont};
+use crate::{HudSet, Lang};
 
 /// Logical window pixels per interface unit.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -54,51 +56,57 @@ pub fn column(gap: f32) -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(gap), ..default() }
 }
 
-/// A smoked glass plate with an etched edge and surveyor's corner marks.
-pub fn panel(commands: &mut Commands, parent: Entity, mut node: Node, accent: Color) -> Entity {
-    node.border = UiRect::all(Val::Px(1.0));
-    let id = commands
-        .spawn((node, BackgroundColor(theme::GLASS), BorderColor::all(ETCH), Blocker, ChildOf(parent)))
-        .id();
-    for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
-        let mut mark = Node { width: Val::Px(9.0), height: Val::Px(9.0), ..absolute() };
-        let edge = Val::Px(-1.0);
-        if right { mark.right = edge } else { mark.left = edge }
-        if bottom { mark.bottom = edge } else { mark.top = edge }
-        let line = |on: bool| Val::Px(if on { 2.0 } else { 0.0 });
-        mark.border = UiRect { left: line(!right), right: line(right), top: line(!bottom), bottom: line(bottom) };
-        commands.spawn((mark, BorderColor::all(accent), ChildOf(id)));
-    }
-    id
+/// What every piece of the interface is made of.
+pub struct Kit<'a> {
+    pub font: &'a UiFont,
+    pub art: &'a Gallery,
+    pub lang: Lang,
+    pub pad: bool,
+    pub faction: Faction,
 }
 
-/// A button with a centred caption.
+/// Keeps bright letters legible over a picture.
+pub fn shadow() -> TextShadow {
+    TextShadow { offset: Vec2::splat(1.0), color: Color::srgba(0.0, 0.0, 0.0, 0.85) }
+}
+
+/// A plate of smoked glass in a brass and steel frame.
+pub fn panel(commands: &mut Commands, parent: Entity, kit: &Kit, node: Node) -> Entity {
+    commands.spawn((node, kit.art.picture(Art::Panel), Blocker, ChildOf(parent))).id()
+}
+
+pub fn picture(commands: &mut Commands, parent: Entity, kit: &Kit, art: Art, size: Vec2) -> Entity {
+    let node = Node { width: Val::Px(size.x), height: Val::Px(size.y), flex_shrink: 0.0, ..default() };
+    commands.spawn((node, kit.art.picture(art), ChildOf(parent))).id()
+}
+
+/// A button with a centred caption, and a sign before it if there is one.
 pub fn button(
     commands: &mut Commands,
     parent: Entity,
-    font: &UiFont,
+    kit: &Kit,
     action: UiAction,
     mut node: Node,
+    sign: Option<Art>,
     size: f32,
     caption: impl Into<String>,
 ) -> Entity {
-    node.border = UiRect::all(Val::Px(1.0));
     node.justify_content = JustifyContent::Center;
     node.align_items = AlignItems::Center;
+    node.column_gap = Val::Px(6.0);
     if node.padding == UiRect::ZERO {
-        node.padding = UiRect::axes(Val::Px(10.0), Val::Px(5.0));
+        node.padding = UiRect::axes(Val::Px(13.0), Val::Px(6.0));
     }
-    commands
-        .spawn((
-            node,
-            action,
-            Hoverable(theme::GLASS_LIGHT),
-            BackgroundColor(theme::GLASS_LIGHT),
-            BorderColor::all(ETCH),
-            ChildOf(parent),
-            children![text(font, size, theme::INK, caption)],
-        ))
-        .id()
+    let skin = Skin::BUTTON;
+    let id = commands.spawn((node, action, skin, kit.art.picture(skin.art(false)), ChildOf(parent))).id();
+    if let Some(sign) = sign {
+        picture(commands, id, kit, sign, Vec2::splat(size * 1.35));
+    }
+    let caption = caption.into();
+    if !caption.is_empty() {
+        commands.spawn((text(kit.font, size, theme::INK, caption), shadow(), ChildOf(id)));
+    }
+    id
 }
 
 pub(crate) fn plugin(app: &mut App) {
@@ -158,7 +166,18 @@ fn hit(
     }
 }
 
-fn highlight(hover: Res<Hover>, mut buttons: Query<(&UiAction, &Hoverable, &mut BackgroundColor)>) {
+fn highlight(
+    hover: Res<Hover>,
+    art: Res<Gallery>,
+    mut buttons: Query<(&UiAction, &Hoverable, &mut BackgroundColor)>,
+    mut skins: Query<(&UiAction, &Skin, &mut ImageNode)>,
+) {
+    for (&action, skin, mut image) in &mut skins {
+        let wanted = art.get(skin.art(hover.action == Some(action)));
+        if image.image != wanted {
+            image.image = wanted;
+        }
+    }
     for (&action, base, mut color) in &mut buttons {
         let wanted = if hover.action == Some(action) { theme::GLASS_HOVER } else { base.0 };
         if color.0 != wanted {

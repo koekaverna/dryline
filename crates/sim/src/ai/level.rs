@@ -1,7 +1,7 @@
 //! What separates the difficulty levels. Only judgement differs: every level pays,
 //! builds and sees by the same rules.
 
-use crate::api::{Difficulty, TICK_HZ};
+use crate::api::{Difficulty, TICK_HZ, UnitKind, UnitKind::*};
 
 /// Harassment by Jackals.
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +28,9 @@ pub struct Profile {
     pub rods: usize,
     pub lances: usize,
     pub army: usize,
+    /// What the army is made of, built over and over. A Mastiff stands in for a Heron
+    /// until there is a Spire.
+    pub mix: &'static [UnitKind],
     /// Soldiers detailed to watch over distant Gleaners.
     pub escort: usize,
     /// Tick of the first full attack and the pause between attacks.
@@ -43,6 +46,8 @@ pub struct Profile {
     /// Fall back when visibly outweighed by this factor.
     pub retreat: Option<f32>,
     pub focus: bool,
+    /// Waves close up on the march, long guns behind the tanks.
+    pub together: bool,
     pub raid: Option<Raid>,
     pub flank: bool,
     pub smart_targets: bool,
@@ -68,6 +73,7 @@ const EASY: Profile = Profile {
     rods: 2,
     lances: 2,
     army: 10,
+    mix: &[Mastiff, Jackal, Heron, Mastiff, Heron],
     escort: 0,
     first_wave: seconds(420),
     wave_gap: seconds(150),
@@ -78,6 +84,7 @@ const EASY: Profile = Profile {
     largest: 6,
     retreat: None,
     focus: false,
+    together: false,
     raid: None,
     flank: false,
     smart_targets: false,
@@ -96,9 +103,11 @@ const NORMAL: Profile = Profile {
     foundries: 3,
     spare: 2000,
     rods: 4,
-    lances: 3,
+    lances: 2,
     army: 32,
-    escort: 2,
+    // Raiding levels want their first scout early.
+    mix: &[Jackal, Heron, Mastiff, Heron, Mastiff],
+    escort: 0,
     first_wave: seconds(270),
     wave_gap: seconds(120),
     opening: 5,
@@ -108,6 +117,7 @@ const NORMAL: Profile = Profile {
     largest: 20,
     retreat: Some(1.7),
     focus: true,
+    together: true,
     raid: Some(Raid {
         first: seconds(170),
         gap: seconds(110),
@@ -134,12 +144,14 @@ const HARD: Profile = Profile {
     raid: Some(Raid {
         first: seconds(90),
         gap: seconds(85),
-        size: 2,
+        size: 3,
     }),
     flank: true,
     smart_targets: true,
     cover: true,
-    crucible_from: Some(14),
+    crucible_from: Some(16),
+    lances: 1,
+    mix: &[Jackal, Heron, Mastiff, Heron, Mastiff, Heron, Mastiff],
     ..NORMAL
 };
 

@@ -99,6 +99,8 @@ fn palette(faction: Faction) -> Palette {
 pub struct Textures {
     maps: [Handle<Image>; 4],
     materials: [Option<Handle<SurfaceMaterial>>; 3],
+    /// The same, see-through, for units coming into sight or leaving it.
+    sheer: [Option<Handle<SurfaceMaterial>>; 3],
     ready: bool,
 }
 
@@ -124,6 +126,7 @@ impl Textures {
         Self {
             maps,
             materials: [None, None, None],
+            sheer: [None, None, None],
             ready: false,
         }
     }
@@ -144,13 +147,22 @@ impl Textures {
     pub fn material(
         &mut self,
         faction: Faction,
+        sheer: bool,
         materials: &mut Assets<SurfaceMaterial>,
     ) -> Handle<SurfaceMaterial> {
         let [surface, grime, trim, decals] = self.maps.clone();
-        self.materials[faction as usize]
+        let (made, alpha_mode) = if sheer {
+            (&mut self.sheer, AlphaMode::Blend)
+        } else {
+            (&mut self.materials, AlphaMode::Opaque)
+        };
+        made[faction as usize]
             .get_or_insert_with(|| {
                 materials.add(SurfaceMaterial {
-                    base: StandardMaterial::default(),
+                    base: StandardMaterial {
+                        alpha_mode,
+                        ..default()
+                    },
                     extension: Surface {
                         palette: palette(faction),
                         surface,

@@ -1,5 +1,6 @@
 //! Finds the moving nodes and materials of a spawned scene, and repaints them.
 
+use bevy::light::NotShadowCaster;
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
@@ -91,6 +92,9 @@ pub struct Rig {
     drawn: Vec<(Entity, [Option<Handle<Mesh>>; 2])>,
     level: usize,
     tag: Option<u32>,
+    /// Wears the see-through material.
+    sheer: bool,
+    shadow: bool,
 }
 
 impl Rig {
@@ -133,6 +137,8 @@ pub fn collect(
         drawn: Vec::new(),
         level: LO,
         tag: None,
+        sheer: false,
+        shadow: true,
     };
     for entity in children.iter_descendants(ready.entity) {
         if let Ok((name, rest)) = nodes.get(entity) {
@@ -179,7 +185,7 @@ pub fn dress(
         else {
             continue;
         };
-        let material = textures.material(model.faction, &mut materials);
+        let material = textures.material(model.faction, false, &mut materials);
         let mut drawn = Vec::new();
         for (node, node_name) in &rig.nodes {
             let meshes = [near.get(node_name), far.get(node_name)].map(Option::<&_>::cloned);
@@ -244,9 +250,17 @@ pub fn tag(number: u32, damaged: bool, load: u32) -> u32 {
     number % 100 | u32::from(damaged) << 7 | load.min(3) << 8
 }
 
+/// Tag bits of a unit that is only partly there: how much of it, in the bits a Crucible
+/// has its lamps in, and a flag.
+fn sheer(presence: f32) -> u32 {
+    (presence.clamp(0.0, 1.0) * 63.0).round() as u32 * (1 << 10) | 1 << 30
+}
+
 pub fn paint(
     mut commands: Commands,
     sim: Res<Sim>,
+    mut looks: ResMut<Looks>,
+    mut materials: ResMut<Assets<SurfaceMaterial>>,
     mut roots: Query<(&SimEntity, &Model, &Motion, &mut Rig)>,
 ) {
     for (id, model, motion, mut rig) in &mut roots {
@@ -263,8 +277,36 @@ pub fn paint(
         if model.kind == Kind::Structure(StructureKind::Crucible) {
             value |= motion.silo.tag();
         }
+        let partly = motion.presence < 1.0 && matches!(model.kind, Kind::Unit(_));
+        if partly {
+            value |= sheer(motion.presence);
+        }
         if !rig.dressed() || rig.tag == Some(value) {
             continue;
+        }
+        if rig.sheer != partly
+            && let Some(textures) = &mut looks.0
+        {
+            let material = textures.material(model.faction, partly, &mut materials);
+            for (node, _) in &rig.drawn {
+                commands
+                    .entity(*node)
+                    .insert(MeshMaterial3d(material.clone()));
+            }
+            rig.sheer = partly;
+        }
+        // A shadow is there or not: it goes halfway through.
+        let shadow = !partly || motion.presence > 0.5;
+        if rig.shadow != shadow {
+            for (node, _) in &rig.drawn {
+                let mut node = commands.entity(*node);
+                if shadow {
+                    node.remove::<NotShadowCaster>();
+                } else {
+                    node.insert(NotShadowCaster);
+                }
+            }
+            rig.shadow = shadow;
         }
         for (node, _) in &rig.drawn {
             commands.entity(*node).insert(MeshTag::new(value));

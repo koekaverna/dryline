@@ -10,6 +10,7 @@
 //! - `--screenshot PATH` saves one image and exits
 //! - `--sequence DIR [--start N] [--every N] [--frames N]` saves frames at 30 fps and exits;
 //!   use with `--view drive|fire|work`
+//! - `--vanish N` puts everything out of sight at frame N; use with `--sequence --owner 1`
 //! - `--bench` prints frame times with 100 mixed units and exits
 //! - `--distance D` moves the camera, `--lift H` raises the point it looks at
 
@@ -118,7 +119,7 @@ fn main() {
         .add_message::<SimEvent>()
         .add_plugins(ModelsPlugin)
         .add_systems(Startup, setup)
-        .add_systems(Update, (showroom::act, capture, sequence, bench))
+        .add_systems(Update, (showroom::act, vanish, capture, sequence, bench))
         .run();
 }
 
@@ -195,6 +196,19 @@ fn setup(
         })),
         Transform::from_xyz(15.0, -0.001, 13.0),
     ));
+}
+
+fn vanish(
+    mut config: ResMut<ModelsConfig>,
+    mut sim: ResMut<dryline_view::Sim>,
+    mut frame: Local<u32>,
+) {
+    *frame += 1;
+    if arg("--vanish").and_then(|v| v.parse().ok()) == Some(*frame) {
+        config.reveal_all = false;
+        // The third player has no eyes on the map.
+        sim.local = dryline_sim::PlayerId(2);
+    }
 }
 
 fn shoot(commands: &mut Commands, path: String) {

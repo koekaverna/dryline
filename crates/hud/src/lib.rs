@@ -6,6 +6,7 @@
 // Bevy systems take what they take.
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
+mod art;
 pub mod build;
 pub mod camera;
 mod control;
@@ -13,6 +14,7 @@ mod cursor;
 mod gamepad;
 mod icons;
 pub mod input;
+mod lobby;
 mod overlay;
 pub mod pick;
 pub mod orders;
@@ -61,8 +63,10 @@ impl Plugin for HudPlugin {
             .configure_sets(Update, (HudSet::Input, HudSet::Control, HudSet::Camera, HudSet::Draw).chain())
             .add_plugins((
                 session::plugin,
+                lobby::plugin,
                 theme::plugin,
                 icons::plugin,
+                art::plugin,
                 input::plugin,
                 camera::plugin,
                 cursor::plugin,

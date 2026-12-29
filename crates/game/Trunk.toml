@@ -1,0 +1,3 @@
+[build]
+# Relative, so that the page also works from a subfolder of a site.
+public_url = "./"

@@ -1,19 +1,14 @@
 //! Choosing entities from a screen position or rectangle.
 
 use bevy::prelude::*;
-use dryline_sim::{Entity, EntityId, Kind, PlayerId, StructureKind, Tile, Visibility, World, stats};
+use dryline_sim::{Entity, EntityId, Kind, PlayerId, StructureKind, World, stats};
 use dryline_view::Sim;
 
 use crate::camera::View;
 
 /// Fog check for the presentation side.
 pub fn visible(world: &World, player: PlayerId, e: &Entity) -> bool {
-    if e.owner == player {
-        return true;
-    }
-    let (w, h) = stats(e.kind).footprint;
-    let corner = Tile::containing(e.pos - dryline_sim::V2::new(w as f32 * 0.5 - 0.5, h as f32 * 0.5 - 0.5));
-    (0..h).any(|y| (0..w).any(|x| world.visibility(player, Tile::new(corner.x + x, corner.y + y)) == Visibility::Visible))
+    world.shows(player, e)
 }
 
 pub fn height(kind: Kind) -> f32 {

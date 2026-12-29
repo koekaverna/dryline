@@ -187,10 +187,22 @@ fn steer(
     view: Res<View>,
     mut rig: ResMut<Rig>,
 ) {
+    let dt = time.delta_secs().min(0.05);
+    if screen.get().is_outside() {
+        // A slow look around behind the menu.
+        let wanted = 0.32 * (time.elapsed_secs() * 0.07).sin();
+        rig.yaw += (wanted - rig.yaw) * (1.0 - (-0.8 * dt).exp());
+        if crate::session::untouched(&sim) {
+            // Closer than in play, with the base in the open left of the plates.
+            (rig.distance, rig.shown_distance) = (21.0, 21.0);
+            home(&sim, &mut rig);
+            let aside = pan_direction(Vec2::new(10.5, 0.5), rig.yaw);
+            rig.focus += aside;
+        }
+    }
     if *screen.get() != Screen::Playing {
         return;
     }
-    let dt = time.delta_secs().min(0.05);
     let mut pan = keys.pan + pointer.pad_pan;
     if config.edge_scroll
         && pointer.device == Device::Mouse

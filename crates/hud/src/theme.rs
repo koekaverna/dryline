@@ -4,13 +4,14 @@ use bevy::prelude::*;
 use dryline_sim::Faction;
 
 pub const GLASS: Color = Color::srgba(0.022, 0.040, 0.047, 0.965);
-pub const GLASS_LIGHT: Color = Color::srgba(0.10, 0.15, 0.16, 0.95);
 pub const GLASS_HOVER: Color = Color::srgba(0.17, 0.25, 0.26, 0.97);
 pub const ETCH: Color = Color::srgba(0.72, 0.78, 0.72, 0.22);
 pub const AMBER: Color = Color::srgb(1.0, 0.72, 0.29);
 pub const TEAL: Color = Color::srgb(0.33, 0.89, 0.80);
 pub const INK: Color = Color::srgb(0.91, 0.93, 0.89);
 pub const DIM: Color = Color::srgb(0.58, 0.65, 0.63);
+/// Lilac of the front, as on the map and in the warnings.
+pub const STORM: Color = Color::srgb(0.78, 0.74, 1.0);
 pub const DANGER: Color = Color::srgb(1.0, 0.38, 0.30);
 
 pub fn accent(f: Faction) -> Color {

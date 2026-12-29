@@ -1,7 +1,7 @@
 use super::*;
 use crate::mind::Order;
-use crate::storm::{BUILD_UP, DRAG, GLASS_CAP, Weather, force};
-use crate::{Map, stats};
+use crate::storm::{BUILD_UP, DRAG, GLASS_CAP, STATIC_REACH, Weather, force};
+use crate::{Map, Radar, stats};
 
 const BUILD_TICKS: u64 = BUILD_UP as u64 * TICK_HZ as u64;
 
@@ -380,4 +380,65 @@ fn the_ai_pulls_its_army_out_of_the_storm() {
     ride_out(&mut w);
     let alive = soldiers.iter().filter(|&&s| w.entity(s).is_some()).count();
     assert_eq!(alive, 5);
+}
+
+/// A powered Spire for each player on the given row, the Vanes out of the way below.
+fn listening_post(row: i32) -> World {
+    let mut w = arena();
+    for (owner, x) in [(P0, 40), (P1, 60)] {
+        building(&mut w, owner, StructureKind::Vane, x, 88);
+        building(&mut w, owner, StructureKind::Spire, x, row);
+    }
+    w
+}
+
+#[test]
+fn a_passing_front_jams_the_radar_of_both_sides_once() {
+    let mut w = listening_post(47);
+    assert_eq!([P0, P1].map(|p| w.radar(p)), [Radar::Online; 2]);
+    eastward(&mut w, 1, 48.0);
+    let mut changes = [0; 2];
+    let mut before = [Radar::Online; 2];
+    while w.storm.is_some() {
+        run(&mut w, 1);
+        let now = [P0, P1].map(|p| w.radar(p));
+        for (i, x) in [41.0, 61.0].into_iter().enumerate() {
+            changes[i] += usize::from(now[i] != before[i]);
+            let Some(s) = w.storm else { continue };
+            let gap = V2::new(x, 48.0).distance(s.center) - s.radius;
+            // A tile of doubt for the size of the building.
+            if gap < STATIC_REACH - 1.0 {
+                assert_eq!(now[i], Radar::Jammed, "{gap} tiles off");
+            } else if gap > STATIC_REACH + 1.5 {
+                assert_eq!(now[i], Radar::Online, "{gap} tiles off");
+            }
+        }
+        before = now;
+    }
+    assert_eq!(changes, [2, 2], "goes and comes back once");
+    assert_eq!(before, [Radar::Online; 2]);
+}
+
+#[test]
+fn a_second_spire_clear_of_the_storm_keeps_the_map() {
+    let mut w = listening_post(47);
+    building(&mut w, P0, StructureKind::Spire, 40, 4);
+    eastward(&mut w, 1, 48.0);
+    run_until(&mut w, 6000, |w, _| w.radar(P1) == Radar::Jammed);
+    let storm = w.storm.unwrap();
+    assert!(storm.center.distance(V2::new(41.0, 48.0)) < storm.radius);
+    assert_eq!(w.radar(P0), Radar::Online);
+}
+
+#[test]
+fn the_radar_needs_a_spire_and_power_whatever_the_weather() {
+    let mut w = arena();
+    assert_eq!(w.radar(P0), Radar::NoSpire);
+    building(&mut w, P0, StructureKind::Spire, 40, 47);
+    assert_eq!(w.radar(P0), Radar::NoPower);
+    eastward(&mut w, 1, 48.0);
+    // A front still gathering is harmless.
+    building(&mut w, P0, StructureKind::Vane, 40, 88);
+    run(&mut w, BUILD_TICKS - 1);
+    assert_eq!(w.radar(P0), Radar::Online);
 }

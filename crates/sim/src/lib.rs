@@ -5,7 +5,9 @@ pub mod api;
 mod behaviour;
 mod combat;
 mod command;
+mod digest;
 mod economy;
+mod exact;
 mod fog;
 mod grid;
 pub mod map;
@@ -18,6 +20,7 @@ mod shelter;
 pub mod stats;
 mod storm;
 pub mod sun;
+pub mod wire;
 mod world;
 
 #[cfg(test)]
@@ -26,4 +29,5 @@ mod tests;
 pub use api::*;
 pub use map::Map;
 pub use stats::{GLEANER_CAPACITY, stats};
+pub use storm::Radar;
 pub use world::World;

@@ -52,6 +52,26 @@ stylised ones. `dryline_view::missile` is its one flight path for every crate.
 Low sun, long shadows, amber sand against teal glass. Wind ripples, glittering
 grains, drifting dust, volumetric storm wall lit from inside by lightning.
 
+## Playing online
+Two players, no server of ours. The host's game makes an invitation code, the guest's
+a reply; both travel through any chat, and the two machines then talk directly over
+WebRTC. Public STUN servers only tell each machine its own address.
+
+Both sides run the whole match and exchange nothing but orders, given a few ticks
+ahead. That works only while both worlds stay identical, so:
+- `crates/sim` uses no library maths beyond `+ - * /` and `sqrt`: see `exact.rs`.
+- Nothing changes the world outside `World::step`.
+- `World::digest` is compared every second; players with other rules cannot meet.
+
+There is no pause. A player who is out of sight or offline is waited for.
+
+`dryline --host DIR --autoplay` and `dryline --join DIR --autoplay` play a match by
+themselves: see `crates/game/src/rehearsal.rs`.
+
+## Building for the browser
+`node tools/build_web.mjs` puts the page into `dist`, `node tools/serve.mjs` shows it on
+this computer. The page finds its files wherever it lies, also in a subfolder.
+
 ## Coordinates
 1 tile = 1.0 world unit. Sim `(x, y)` maps to Bevy `(x, elevation, y)`.
 Facing is radians, 0 along +x, growing towards +y.
@@ -60,11 +80,12 @@ Facing is radians, 0 along +x, growing towards +y.
 | Crate | Contents |
 |---|---|
 | `crates/sim` | rules, pathfinding, combat, economy, fog, storm, AI. No engine types |
-| `crates/view` | bridge: `Sim`, `Orders`, `Selection`, `SimEvent`, fixed tick |
+| `crates/net` | direct connection between two players, turns in step |
+| `crates/view` | bridge: `Sim`, `Orders`, `Selection`, `SimEvent`, fixed tick, the online match |
 | `crates/world` | terrain, sand and glass shaders, sky, light, fog of war, storm visuals |
 | `crates/models` | procedural meshes, materials and animation for units and structures |
 | `crates/fx` | muzzle flashes, tracers, explosions, dust, lightning, synthesised audio |
-| `crates/hud` | camera, selection, orders, sidebar, minimap, gamepad |
+| `crates/hud` | camera, selection, orders, sidebar, minimap, gamepad, lobby |
 | `crates/game` | glue: app setup, sim tick, state flow, web page |
 
 `crates/sim/src/api.rs` is the shared contract. Change it only by agreement.

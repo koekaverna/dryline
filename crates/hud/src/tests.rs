@@ -197,7 +197,7 @@ fn the_crucible_card_charges_then_opens_the_aim() {
 #[test]
 fn the_super_weapon_can_be_switched_off() {
     let kind = Kind::Structure(StructureKind::Crucible);
-    let setup = Setup { seed: 3, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Difficulty::Normal, small_sun: false };
+    let setup = Setup { seed: 3, human: Faction::Meridian, ai: Faction::Cinder, difficulty: Difficulty::Normal, small_sun: false, seat: None };
     assert_eq!(build::card(&setup.world(), ME, kind).block, Some(Block::Disabled));
     let allowed = Setup { small_sun: true, ..setup };
     assert_eq!(build::card(&allowed.world(), ME, kind).block, Some(Block::Missing(vec![StructureKind::Spire])));
@@ -232,7 +232,7 @@ fn footprint_is_centred_on_the_cursor() {
 /// The level only shows in how the computer plays, so play a few minutes.
 #[test]
 fn the_chosen_difficulty_reaches_the_match() {
-    let setup = |difficulty| Setup { seed: 3, human: Faction::Meridian, ai: Faction::Cinder, difficulty, small_sun: true };
+    let setup = |difficulty| Setup { seed: 3, human: Faction::Meridian, ai: Faction::Cinder, difficulty, small_sun: true, seat: None };
     let play = |mut world: World| {
         for _ in 0..5 * 60 * dryline_sim::TICK_HZ {
             world.step(&[]);
@@ -294,4 +294,17 @@ fn small_helpers() {
     assert!(storm_threatens(from, v, 5.0, V2::new(40.0, 4.0)));
     assert!(!storm_threatens(from, v, 5.0, V2::new(40.0, 8.0)));
     assert!(!storm_threatens(from, v, 5.0, V2::new(-20.0, 0.0)));
+}
+
+#[test]
+fn all_painted_art_can_be_read() {
+    let all = crate::art::sources();
+    assert_eq!(all.len(), 22 + 3 * 11);
+    for (art, bytes) in all {
+        let image = crate::art::decode(bytes, true);
+        let (w, h) = (image.width(), image.height());
+        assert_eq!(image.texture_descriptor.mip_level_count, w.max(h).ilog2() + 1, "{art:?}");
+        let expected: u32 = (0..=w.max(h).ilog2()).map(|i| (w >> i).max(1) * (h >> i).max(1) * 4).sum();
+        assert_eq!(image.data.map(|d| d.len() as u32), Some(expected), "{art:?}");
+    }
 }

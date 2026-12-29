@@ -3,6 +3,7 @@
 use super::{Ai, View};
 use crate::World;
 use crate::api::*;
+use crate::exact;
 use crate::stats::stats;
 use crate::sun::{DRIFT, FALL, RADIUS, damage_at};
 use crate::world::surface_distance;
@@ -134,7 +135,7 @@ fn remembered_distance(from: V2, pos: V2, kind: Kind) -> f32 {
     let (w, h) = stats(kind).footprint;
     let dx = ((from.x - pos.x).abs() - w as f32 * 0.5).max(0.0);
     let dy = ((from.y - pos.y).abs() - h as f32 * 0.5).max(0.0);
-    dx.hypot(dy)
+    exact::hypot(dx, dy)
 }
 
 /// Where a sun aimed at `aim` would come down, going by the storm in sight.

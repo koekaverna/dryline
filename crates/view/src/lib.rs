@@ -1,9 +1,12 @@
 //! Bridge between the simulation and the Bevy crates that present it.
 
 pub mod missile;
+pub mod online;
 
 use bevy::prelude::*;
 use dryline_sim::{Command, Difficulty, EntityId, Faction, PlayerId, Rules, TICK_HZ, V2};
+
+use online::Table;
 
 /// The running match.
 #[derive(Resource)]
@@ -51,12 +54,22 @@ pub struct Setup {
     pub difficulty: Difficulty,
     /// Whether Crucibles and their Small Suns are allowed.
     pub small_sun: bool,
+    /// Our place in a match against another player; `None` against the computer.
+    pub seat: Option<PlayerId>,
 }
 
 impl Setup {
     pub fn world(&self) -> dryline_sim::World {
         let rules = Rules { difficulty: self.difficulty, small_sun: self.small_sun };
-        dryline_sim::World::skirmish_by(rules, self.seed, self.human, self.ai)
+        match self.seat {
+            None => dryline_sim::World::skirmish_by(rules, self.seed, self.human, self.ai),
+            Some(PlayerId(0)) => dryline_sim::World::duel(rules, self.seed, [self.human, self.ai]),
+            Some(_) => dryline_sim::World::duel(rules, self.seed, [self.ai, self.human]),
+        }
+    }
+
+    pub fn local(&self) -> PlayerId {
+        self.seat.unwrap_or(PlayerId(0))
     }
 }
 
@@ -73,7 +86,7 @@ pub struct ViewPlugin {
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        let setup = Setup { seed: self.seed, human: self.human, ai: self.ai, difficulty: Difficulty::default(), small_sun: true };
+        let setup = Setup { seed: self.seed, human: self.human, ai: self.ai, difficulty: Difficulty::default(), small_sun: true, seat: None };
         app.insert_resource(Time::<Fixed>::from_hz(TICK_HZ as f64))
             .insert_resource(Sim {
                 world: setup.world(),
@@ -84,23 +97,71 @@ impl Plugin for ViewPlugin {
             .init_resource::<Orders>()
             .init_resource::<Selection>()
             .init_resource::<Quality>()
+            .init_resource::<Hold>()
+            .insert_non_send(Table::default())
             .add_message::<SimEvent>()
             .add_message::<MatchStarted>()
             .add_systems(FixedUpdate, tick)
             // After the ticks of this frame: an older value would pull units back and forth.
-            .add_systems(RunFixedMainLoop, update_alpha.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop));
+            .add_systems(RunFixedMainLoop, (update_alpha, speak).in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
+            .add_systems(PreUpdate, hear)
+            .add_systems(Last, farewell);
     }
 }
 
-fn tick(mut sim: ResMut<Sim>, mut orders: ResMut<Orders>, mut out: MessageWriter<SimEvent>) {
-    let local = sim.local;
-    let commands: Vec<_> = orders.0.drain(..).map(|c| (local, c)).collect();
-    sim.world.step(&commands);
+/// How long the last words need to leave this computer.
+const FAREWELL: std::time::Duration = std::time::Duration::from_millis(600);
+
+/// While set, the match stands still although time runs on: the scene behind the menu.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Hold(pub bool);
+
+fn tick(
+    hold: Res<Hold>,
+    mut sim: ResMut<Sim>,
+    mut orders: ResMut<Orders>,
+    mut out: MessageWriter<SimEvent>,
+    mut table: NonSendMut<Table>,
+) {
+    if hold.0 {
+        return;
+    }
+    let orders = std::mem::take(&mut orders.0);
+    if let Some(online) = &mut table.0 {
+        online.play(&mut sim.world, orders);
+    } else {
+        let local = sim.local;
+        let commands: Vec<_> = orders.into_iter().map(|c| (local, c)).collect();
+        sim.world.step(&commands);
+    }
     out.write_batch(sim.world.drain_events().into_iter().map(SimEvent));
 }
 
-fn update_alpha(time: Res<Time<Fixed>>, mut sim: ResMut<Sim>) {
-    sim.alpha = time.overstep_fraction();
+fn update_alpha(hold: Res<Hold>, time: Res<Time<Fixed>>, table: NonSend<Table>, mut sim: ResMut<Sim>) {
+    if !hold.0 {
+        // Without a new tick there is nowhere to move on to.
+        let stalled = table.0.as_ref().is_some_and(|o| o.stalled());
+        sim.alpha = if stalled { 1.0 } else { time.overstep_fraction() };
+    }
+}
+
+fn hear(time: Res<Time<Real>>, mut table: NonSendMut<Table>) {
+    if let Some(online) = &mut table.0 {
+        online.hear(time.elapsed_secs_f64());
+    }
+}
+
+/// Quitting the game says goodbye first, or the other player waits for us in vain.
+fn farewell(mut exit: MessageReader<AppExit>, mut table: NonSendMut<Table>) {
+    if exit.read().next().is_some() && table.0.take().is_some() && cfg!(not(target_arch = "wasm32")) {
+        std::thread::sleep(FAREWELL);
+    }
+}
+
+fn speak(time: Res<Time<Real>>, mut table: NonSendMut<Table>) {
+    if let Some(online) = &mut table.0 {
+        online.speak(time.elapsed_secs_f64());
+    }
 }
 
 /// Marks the single 3D game camera. The HUD crate spawns and moves it, the

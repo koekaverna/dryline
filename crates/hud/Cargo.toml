@@ -4,7 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-bevy = "0.20.1"
+bevy = { version = "0.20.1", features = ["system_clipboard"] }
+dryline-net = { path = "../net" }
 dryline-sim = { path = "../sim" }
 dryline-view = { path = "../view" }
 

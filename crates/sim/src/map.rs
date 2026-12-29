@@ -1,6 +1,7 @@
 //! Terrain grid and seeded map generation.
 
 use crate::api::{Cell, Ground, Tile, V2};
+use crate::exact;
 
 #[derive(Clone, Debug)]
 pub struct Map {
@@ -21,10 +22,20 @@ const FIELDS: [(f32, f32, f32, u16); 4] = [
     (0.72, 0.22, 4.0, 700),                         // contested flank
 ];
 
+/// Plateaus with room for a second base, in map fractions, each beside a glass field and
+/// mirrored for the other side: one on the own flank, one in the corner both can reach.
+pub(crate) const OUTPOSTS: [(f32, f32); 2] = [(0.15, 0.60), (0.83, 0.17)];
+/// Radius of such a plateau in tiles, before its edge is roughened.
+const OUTPOST_RADIUS: f32 = 8.0;
+
 /// Height of the band over which the two halves of the map are blended.
 const SEAM_BAND: f32 = 24.0;
 
 impl Map {
+    pub(crate) fn cells(&self) -> &[Cell] {
+        &self.cells
+    }
+
     pub fn get(&self, t: Tile) -> Option<&Cell> {
         self.index(t).map(|i| &self.cells[i])
     }
@@ -61,6 +72,13 @@ impl Map {
         [V2::new(w * 0.17, h * 0.17), V2::new(w * 0.83, h * 0.83)]
     }
 
+    /// Centres of the plateaus for second bases, on both halves of the map.
+    pub fn outposts(&self) -> [V2; 4] {
+        let (w, h) = (self.width as f32, self.height as f32);
+        let [a, b] = OUTPOSTS.map(|(x, y)| V2::new(x * w, y * h));
+        [a, b, V2::new(w - a.x, h - a.y), V2::new(w - b.x, h - b.y)]
+    }
+
     /// The map is point-symmetric, so neither side has an advantage.
     pub fn generate(seed: u64, width: i32, height: i32) -> Self {
         let mut map = Self {
@@ -69,24 +87,28 @@ impl Map {
             cells: Vec::with_capacity((width * height) as usize),
         };
         let bases = map.base_sites();
+        let outposts = map.outposts();
         let total = (width * height) as usize;
         for i in 0..total.div_ceil(2) {
             let p = Tile::new(i as i32 % width, i as i32 / width).center();
-            let near_base = bases.iter().map(|b| b.distance(p)).fold(f32::MAX, f32::min);
+            let nearest =
+                |sites: &[V2]| sites.iter().map(|b| b.distance(p)).fold(f32::MAX, f32::min);
+            let near_base = nearest(&bases);
+            let near_outpost = nearest(&outposts);
             let other = V2::new(width as f32 - p.x, height as f32 - p.y);
             // Noise that meets its own mirror image smoothly along the middle row.
             let joined = |f: &dyn Fn(V2) -> f32| {
                 let t = (0.5 - (p.y - height as f32 * 0.5) / SEAM_BAND).clamp(0.0, 1.0);
                 let w = t * t * (3.0 - 2.0 * t);
                 // Rescaled so blending does not flatten the contrast.
-                0.5 + ((f(p) - 0.5) * w + (f(other) - 0.5) * (1.0 - w)) / w.hypot(1.0 - w)
+                0.5 + ((f(p) - 0.5) * w + (f(other) - 0.5) * (1.0 - w)) / exact::hypot(w, 1.0 - w)
             };
             let outcrop = joined(&|q| fbm(seed, q * 0.07));
             let dune = joined(&|q| fbm(seed ^ 0x9E37, V2::new(q.x * 0.05, q.y * 0.12)));
-            let edge = near_base + (joined(&|q| fbm(seed ^ 0x51ED, q * 0.2)) - 0.5) * 5.0;
-            let ground = if edge < 10.0 {
+            let rough = (joined(&|q| fbm(seed ^ 0x51ED, q * 0.2)) - 0.5) * 5.0;
+            let ground = if near_base + rough < 10.0 || near_outpost + rough < OUTPOST_RADIUS {
                 Ground::Rock
-            } else if near_base > 15.0 && outcrop > 0.72 {
+            } else if near_base > 15.0 && near_outpost > 13.0 && outcrop > 0.72 {
                 Ground::Cliff
             } else if near_base > 13.0 && outcrop > 0.63 {
                 Ground::Rock

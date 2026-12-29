@@ -52,7 +52,7 @@ fn a_new_match_clears_the_sky() {
     app.world_mut().resource_mut::<Bursts>().0.push(Burst { at: Vec3::ZERO, age: 1.0, axis: Vec3::Y });
     app.update();
     assert_eq!(app.world().resource::<Bursts>().0.len(), 1);
-    app.world_mut().write_message(MatchStarted(Setup { seed: 8, human, ai, difficulty: default(), small_sun: true }));
+    app.world_mut().write_message(MatchStarted(Setup { seed: 8, human, ai, difficulty: default(), small_sun: true, seat: None }));
     app.update();
     assert!(app.world().resource::<Bursts>().0.is_empty());
 }

@@ -27,42 +27,65 @@ fn duel(seed: u64, levels: [Difficulty; 2]) -> (Option<usize>, f32) {
     (None, 45.0)
 }
 
-/// Every seed is played twice, with the levels swapping corners. Single seeds swing
-/// widely, hence the many of them.
-fn series(strong: Difficulty, weak: Difficulty) {
-    let (mut wins, mut losses, mut draws, mut length) = (0, 0, 0, 0.0);
-    for seed in 1..=32 {
-        for side in 0..2 {
-            let levels = if side == 0 {
-                [strong, weak]
-            } else {
-                [weak, strong]
-            };
-            let (winner, at) = duel(seed, levels);
-            length += at;
-            match winner {
-                Some(w) if w == side => wins += 1,
-                Some(_) => losses += 1,
-                None => draws += 1,
-            }
+/// Matches won, lost and drawn by the first level, and their mean length. Every seed is
+/// played twice, with the levels swapping corners.
+fn score(strong: Difficulty, weak: Difficulty, seeds: u64) -> ([u32; 3], f32) {
+    let next = std::sync::atomic::AtomicU64::new(0);
+    let total = std::sync::Mutex::new(([0; 3], 0.0));
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                loop {
+                    let game = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if game >= seeds * 2 {
+                        return;
+                    }
+                    let side = (game % 2) as usize;
+                    let levels = [[strong, weak], [weak, strong]][side];
+                    let (winner, at) = duel(game / 2 + 1, levels);
+                    let result = winner.map_or(2, |w| usize::from(w != side));
+                    let mut total = total.lock().unwrap();
+                    total.0[result] += 1;
+                    total.1 += at;
+                }
+            });
         }
-    }
-    let games = wins + losses + draws;
+    });
+    let (results, length) = total.into_inner().unwrap();
+    (results, length / (seeds * 2) as f32)
+}
+
+/// Single seeds swing widely, hence the many of them.
+fn series(strong: Difficulty, weak: Difficulty, seeds: u64) -> bool {
+    let ([won, lost, drawn], length) = score(strong, weak, seeds);
     println!(
-        "{strong:?} v {weak:?}: {wins} won, {losses} lost, {draws} drawn, {:.1} min on average",
-        length / games as f32
+        "{strong:?} v {weak:?}: {won} won, {lost} lost, {drawn} drawn, {length:.1} min on average"
     );
-    assert!(wins * 5 >= games * 3, "{wins} of {games}");
+    won * 5 >= (won + lost + drawn) * 3
+}
+
+/// The same on more maps, for tuning.
+#[test]
+#[ignore = "a measurement"]
+fn strength_of_hard() {
+    series(Hard, Normal, 100);
+}
+
+#[test]
+#[ignore = "a measurement"]
+fn strength_of_levels() {
+    series(Normal, Easy, 100);
+    series(Hard, Normal, 100);
 }
 
 #[test]
 fn normal_beats_easy() {
-    series(Normal, Easy);
+    assert!(series(Normal, Easy, 32));
 }
 
 #[test]
 fn hard_beats_normal() {
-    series(Hard, Normal);
+    assert!(series(Hard, Normal, 32));
 }
 
 /// Against an idle player: when the first enemy shows up near their base, when they
@@ -119,7 +142,8 @@ fn pace(level: Difficulty, windows: [(f32, f32); 3]) {
 
 #[test]
 fn easy_leaves_time_to_learn() {
-    pace(Easy, [(7.0, 9.5), (7.0, 9.5), (7.3, 12.5)]);
+    // Over forty maps the first wave comes at 11.4 on average, one in ten after 15.
+    pace(Easy, [(7.0, 9.5), (7.0, 9.5), (7.3, 15.0)]);
 }
 
 #[test]
@@ -203,4 +227,20 @@ fn skirmish_without_a_level_is_normal() {
     let normal = World::skirmish_with(1, Faction::Meridian, Faction::Cinder, Normal);
     assert_eq!(w.ai[1].profile.first_wave, normal.ai[1].profile.first_wave);
     assert_eq!(Difficulty::default(), Normal);
+}
+
+/// How the first contact spreads over many maps.
+#[test]
+#[ignore = "a measurement"]
+fn spread_of_first_contact() {
+    for level in [Easy, Normal, Hard] {
+        let mut all: Vec<[f32; 3]> = (1..=40).map(|seed| contact(seed, level)).collect();
+        for (n, what) in ["scout", "blow", "wave"].into_iter().enumerate() {
+            all.sort_by(|a, b| a[n].total_cmp(&b[n]));
+            println!(
+                "SPREAD {level:?} {what}: least {:.1}, median {:.1}, 90% {:.1}, most {:.1}",
+                all[0][n], all[20][n], all[36][n], all[39][n]
+            );
+        }
+    }
 }

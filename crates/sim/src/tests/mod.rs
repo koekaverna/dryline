@@ -1,9 +1,13 @@
 mod ai;
+mod balance;
 mod combat;
 mod docking;
+mod duel;
 mod economy;
+mod feedback;
 mod income;
 mod levels;
+mod map;
 mod movement;
 mod storm;
 mod sun;

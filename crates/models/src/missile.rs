@@ -104,7 +104,7 @@ pub fn draw(
         let distant =
             detail.near != HI || eye.is_some_and(|e| e.distance(pose.at.translation) > FAR);
         let shape = if distant { far } else { near }.clone();
-        let material = textures.material(pose.faction, &mut materials);
+        let material = textures.material(pose.faction, false, &mut materials);
         let tag = MeshTag::new(crucible::lights(pose.frost, 0.0, pose.thrust));
         match bodies.next() {
             Some((_, mut at, mut drawn, mut worn, mut bits)) => {

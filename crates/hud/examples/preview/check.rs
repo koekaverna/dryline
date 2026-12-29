@@ -43,12 +43,16 @@ fn click(world: &mut World, frame: u32, at: Vec2, button: MouseButton) {
     }
 }
 
-/// Centre of the Vane card, from the layout at any resolution.
+/// Centre of the Vane card in the tray.
 fn vane_card(world: &mut World) -> Vec2 {
+    let name = format!("card {:?}", Kind::Structure(StructureKind::Vane));
+    let mut cards = world.query::<(&Name, &ComputedNode, &UiGlobalTransform)>();
+    // The other one, in the gamepad's wheel, is hidden and has no size.
+    let shown = cards.iter(world).find(|(n, node, _)| n.as_str() == name && node.size.x > 0.0);
+    let at = shown.map_or(Vec2::ZERO, |(_, _, at)| at.translation);
     let size = world.resource::<dryline_hud::camera::View>().size;
-    let scale = (size.x / 1280.0).min(size.y / 720.0);
-    // First card of the upper row in the tray.
-    size - Vec2::new(10.0 + 11.0 + 7.0 * 76.0 + 6.0 * 5.0 - 38.0, 10.0 + 11.0 + 76.0 + 5.0 + 14.0 + 5.0 + 38.0) * scale
+    // Nodes are in pixels, the cursor in window units.
+    at * size.x / world.resource::<Assets<Image>>().get(&world.resource::<crate::scenes::Canvas>().0).map_or(size.x, |i| i.width() as f32)
 }
 
 const STEPS: &[Step] = &[
@@ -230,6 +234,11 @@ fn drive(world: &mut World) {
         (s.step, s.wait) = (s.step + 1, 0);
     } else if frame > 3000 {
         println!("FAILED: {name}");
+        let near = tank(world).map(|t| t.1);
+        let (sim, script) = (&world.resource::<Sim>().world, world.resource::<Script>());
+        let selected = world.resource::<Selection>().0.len();
+        let mode = *world.resource::<dryline_hud::Mode>();
+        println!("  tick {}, {selected} selected, tank at {near:?}, target {:?}, {mode:?}", sim.tick, script.target);
         world.write_message(AppExit::error());
     }
 }

@@ -4,7 +4,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::UiGlobalTransform;
-use dryline_sim::{Command, Ground, Kind, StructureKind, Tile, V2, Visibility, World, stats, sun};
+use dryline_sim::{Command, Ground, Kind, Radar, Tile, V2, Visibility, World, stats, sun};
 use dryline_view::{MainCamera, Orders, Selection, Sim};
 
 use crate::camera::{Rig, View};
@@ -12,30 +12,13 @@ use crate::control::{Hover, Markers, Mode, UiAction, send_order};
 use crate::input::Pointer;
 use crate::pick;
 use crate::session::Screen;
-use crate::{HudSet, build};
+use crate::HudSet;
 
 /// Texture pixels per map tile.
 const DETAIL: i32 = 3;
 
 #[derive(Resource)]
 pub struct MapImage(pub Handle<Image>);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Radar {
-    Online,
-    NoSpire,
-    NoPower,
-}
-
-pub fn radar(world: &World, player: dryline_sim::PlayerId) -> Radar {
-    if !build::has_built(world, player, StructureKind::Spire) {
-        Radar::NoSpire
-    } else if world.players.iter().any(|p| p.id == player && p.power_used > p.power_made) {
-        Radar::NoPower
-    } else {
-        Radar::Online
-    }
-}
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(PreStartup, create)
@@ -74,7 +57,7 @@ fn click(
     if *screen.get() != Screen::Playing || hover.action != Some(UiAction::Minimap) {
         return;
     }
-    if radar(&sim.world, sim.local) != Radar::Online {
+    if sim.world.radar(sim.local) != Radar::Online {
         return;
     }
     let factor = camera.iter().next().and_then(Camera::target_scaling_factor).unwrap_or(1.0);
@@ -160,6 +143,27 @@ fn terrain(ground: Ground, glass: u16) -> [u8; 3] {
     }
 }
 
+/// What a jammed radar shows: smeared grain in the colours of the storm and a bright
+/// band that rolls down the plate.
+fn snow(x: i32, y: i32, frame: i32) -> [u8; 3] {
+    // Runs of three tiles, shifted on every row.
+    let shift = noise(0, y, frame) as i32 % 7;
+    let grain = f32::from(noise((x + shift) / 3, y, frame)) / 255.0;
+    let speck = if noise(x, y, frame) > 236 { 0.45 } else { 0.0 };
+    let band = (1.0 - ((y - frame * 5).rem_euclid(BAND_EVERY) as f32 / 10.0)).max(0.0);
+    let k = 0.06 + 0.26 * grain * grain + speck + 0.28 * band * (0.4 + 0.6 * grain);
+    [200.0, 190.0, 255.0].map(|c| (c * k).min(255.0) as u8)
+}
+
+/// Rows between two bright bands of static.
+const BAND_EVERY: i32 = 70;
+
+fn noise(x: i32, y: i32, frame: i32) -> u8 {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ (frame as u32).wrapping_mul(0xC2B2_AE3D);
+    h = (h ^ h >> 15).wrapping_mul(0x2C1B_3C6D);
+    (h ^ h >> 13) as u8
+}
+
 fn faction_rgb(world: &World, owner: dryline_sim::PlayerId, local: dryline_sim::PlayerId) -> [u8; 3] {
     if owner != local {
         return [255, 70, 55];
@@ -177,17 +181,20 @@ fn paint(
     map: Res<MapImage>,
     mut images: ResMut<Assets<Image>>,
     mut since: Local<f32>,
+    mut frame: Local<i32>,
 ) {
     *since += time.delta_secs();
     if *since < 0.1 {
         return;
     }
     let world = &sim.world;
-    let online = radar(world, sim.local) == Radar::Online;
+    let radar = world.radar(sim.local);
+    let online = radar == Radar::Online;
     let Some(mut image) = images.get_mut(&map.0) else { return };
     let (width, height) = (image.width() as i32, image.height() as i32);
     let Some(data) = image.data.as_mut() else { return };
     *since = 0.0;
+    *frame = (*frame + 1) % 10_000;
     let mut canvas = Canvas { data, width, height };
     let d = DETAIL as f32;
     for y in 0..world.map.height {
@@ -196,6 +203,8 @@ fn paint(
             // Offline the plate shows only its graticule.
             let base = if x % 12 == 0 || y % 12 == 0 { [22, 36, 40] } else { [9, 16, 19] };
             let color = match (online, world.visibility(sim.local, t), world.map.get(t)) {
+                // Changes at half the pace of the plate, or it is tiring to look at.
+                _ if radar == Radar::Jammed => snow(x, y, *frame / 2),
                 (true, Visibility::Visible, Some(c)) => terrain(c.ground, c.glass),
                 (true, Visibility::Explored, Some(c)) => terrain(c.ground, c.glass).map(|v| v / 5 * 2),
                 _ => base,

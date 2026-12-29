@@ -76,6 +76,13 @@ pub enum UiAction {
     Resume,
     Restart,
     Menu,
+    /// The way to another player.
+    Lobby,
+    HostTable,
+    Copy,
+    Paste,
+    /// Another round with the same player.
+    Again,
 }
 
 #[derive(Message, Debug, Clone, Copy)]
@@ -255,6 +262,10 @@ fn events(sim: Res<Sim>, mut incoming: MessageReader<SimEvent>, mut notices: Res
     }
 }
 
+pub(crate) fn random_seed(time: &Time<Real>) -> u64 {
+    (time.elapsed().as_nanos() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) % 1_000_000
+}
+
 /// Buttons of the start, pause and result screens.
 fn menu_actions(
     mut clicks: MessageReader<Clicked>,
@@ -285,9 +296,7 @@ fn menu_actions(
             UiAction::Difficulty(level) => setup.difficulty = level,
             UiAction::SuperWeapon => setup.small_sun = !setup.small_sun,
             UiAction::Seed(by) => setup.seed = (setup.seed as i64 + by).rem_euclid(1_000_000) as u64,
-            UiAction::RandomSeed => {
-                setup.seed = (time.elapsed().as_nanos() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) % 1_000_000
-            }
+            UiAction::RandomSeed => setup.seed = random_seed(&time),
             UiAction::Language => *lang = lang.other(),
             UiAction::Pause => next.set(Screen::Paused),
             UiAction::Resume => next.set(Screen::Playing),
@@ -323,6 +332,7 @@ fn pause_keys(
     let back = escape && !cfg!(target_arch = "wasm32");
     match screen.get() {
         Screen::Paused if back || pause => next.set(Screen::Playing),
+        Screen::Lobby if escape => next.set(Screen::Menu),
         Screen::Playing if pause => next.set(Screen::Paused),
         Screen::Playing if escape => {
             if *mode != Mode::Normal {

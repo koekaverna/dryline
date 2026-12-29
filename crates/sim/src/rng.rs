@@ -1,6 +1,14 @@
+use crate::digest::{Digest, Mixer};
+
 /// SplitMix64: tiny, seedable and identical on every target.
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
+
+impl Digest for Rng {
+    fn feed(&self, to: &mut Mixer) {
+        self.0.feed(to);
+    }
+}
 
 impl Rng {
     pub fn new(seed: u64) -> Self {

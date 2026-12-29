@@ -13,6 +13,12 @@ const MUSTER_SPREAD: f32 = 5.0;
 const ESCORT_BEYOND: f32 = 20.0;
 /// Smaller waves stay together.
 const FLANK_FROM: usize = 10;
+/// Tiles of open sand attackers will cross under a storm. Bedrock shelters them.
+const DASH: usize = 3;
+/// How far ahead of the rest a machine may get before it stops, and starts again.
+const STRETCH: (f32, f32) = (6.0, 3.0);
+/// How far long guns trail the tanks on the march.
+const TRAIL: f32 = 4.0;
 /// How far a flanking prong swings out.
 const FLANK_OFFSET: f32 = 26.0;
 
@@ -127,13 +133,26 @@ impl Ai {
             .copied()
             .collect();
         self.escort(world, view, &mut home, out);
+        let ahead = self.ahead(world, view, &foes, &busy);
+        let running: Vec<EntityId> = ahead
+            .iter()
+            .copied()
+            .filter(|&id| {
+                world
+                    .entity(id)
+                    .is_some_and(|e| e.activity == Activity::Moving)
+            })
+            .collect();
+        if !running.is_empty() {
+            out.push(Command::Stop { units: running });
+        }
         let idle_attackers: Vec<(EntityId, V2)> = view
             .army
             .iter()
             .filter(|u| {
                 u.2 == Activity::Idle && self.attackers.contains(&u.0) && !busy.contains(&u.0)
             })
-            .filter(|u| !self.flankers.contains(&u.0))
+            .filter(|u| !self.flankers.contains(&u.0) && !ahead.contains(&u.0))
             .map(|u| (u.0, u.1))
             .collect();
 
@@ -209,18 +228,77 @@ impl Ai {
             if from.distance(to) < 4.0 {
                 self.probe += 1;
             }
-            if !self.stormy(world, from, to) {
-                out.push(Command::AttackMove {
-                    units: idle_attackers.into_iter().map(|u| u.0).collect(),
-                    to,
-                });
+            let mut orders: Vec<(V2, Vec<EntityId>)> = Vec::new();
+            for (id, at) in idle_attackers {
+                // Those already there fight on: the storm only bars the way over sand.
+                let Some(to) = self.within_reach(world, at, to) else {
+                    continue;
+                };
+                match orders.iter_mut().find(|o| o.0 == to) {
+                    Some(o) => o.1.push(id),
+                    None => orders.push((to, vec![id])),
+                }
             }
+            out.extend(
+                orders
+                    .into_iter()
+                    .map(|(to, units)| Command::AttackMove { units, to }),
+            );
         }
         out.extend(
             focused
                 .into_iter()
                 .map(|(units, target)| Command::Attack { units, target }),
         );
+    }
+
+    /// Attackers that have outrun their wave and should let it catch up.
+    fn ahead(
+        &self,
+        world: &World,
+        view: &View,
+        foes: &[&Entity],
+        busy: &[EntityId],
+    ) -> Vec<EntityId> {
+        if !self.profile().together {
+            return Vec::new();
+        }
+        let march: Vec<&Entity> = self
+            .attackers
+            .iter()
+            .filter(|id| !busy.contains(id) && !self.flankers.contains(id))
+            .filter_map(|&id| world.entity(id))
+            .collect();
+        let Some(first) = march.first() else {
+            return Vec::new();
+        };
+        let goal = self.objective(world, view, first.pos);
+        let to_go = |e: &Entity| {
+            let long = e.kind == Kind::Unit(UnitKind::Heron);
+            e.pos.distance(goal) - if long { TRAIL } else { 0.0 }
+        };
+        march
+            .iter()
+            .filter(|e| {
+                let slack = match e.activity {
+                    Activity::Moving => STRETCH.0,
+                    Activity::Idle => STRETCH.1,
+                    _ => return false,
+                };
+                // Only those still coming are worth waiting for.
+                let rear = march
+                    .iter()
+                    .filter(|o| o.activity == Activity::Moving && o.pos.distance(e.pos) < 30.0)
+                    .map(|o| to_go(o))
+                    .fold(0.0, f32::max);
+                // Nobody waits under the enemy's nose.
+                let near = |at: V2| at.distance(e.pos) < THREAT_RANGE;
+                to_go(e) + slack < rear
+                    && !foes.iter().any(|f| near(f.pos))
+                    && !self.known.iter().any(|k| near(k.1))
+            })
+            .map(|e| e.id)
+            .collect()
     }
 
     /// Details a few soldiers to whichever Gleaner is working furthest afield.
@@ -324,6 +402,18 @@ impl Ai {
         })
     }
 
+    /// `to`, or while a storm bars the way the closest known target that can be had.
+    fn within_reach(&self, world: &World, from: V2, to: V2) -> Option<V2> {
+        if !caught_out(world, from, to) {
+            return Some(to);
+        }
+        self.known
+            .iter()
+            .map(|k| k.1)
+            .filter(|&at| !caught_out(world, from, at))
+            .min_by(|a, b| from.distance(*a).total_cmp(&from.distance(*b)))
+    }
+
     /// Pulls badly outmatched attackers back home and returns who is leaving.
     fn retreat(
         &mut self,
@@ -417,6 +507,23 @@ impl Ai {
         let (x, y) = sweep[self.probe % sweep.len()];
         V2::new(x * w, y * h)
     }
+}
+
+/// Whether the storm would catch a march from `from` to `to` on open sand.
+fn caught_out(world: &World, from: V2, to: V2) -> bool {
+    if world.storm.is_none() {
+        return false;
+    }
+    let length = from.distance(to);
+    let bare = (0..=length as usize).filter(|&k| {
+        let p = from + (to - from) * (k as f32 / length.max(1.0));
+        let cell = world.map.get(Tile::containing(p));
+        cell.is_some_and(|c| c.ground != Ground::Rock)
+            && world
+                .storm_eta(p)
+                .is_some_and(|eta| eta < k as f32 / 1.6 + 4.0)
+    });
+    bare.count() > DASH
 }
 
 /// Turns several guns on the same enemy, weakest first.
