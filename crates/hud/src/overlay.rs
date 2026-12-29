@@ -219,9 +219,15 @@ fn markers(sim: Res<Sim>, markers: Res<Markers>, mut halo: Gizmos<Halo>, mut lin
     }
 }
 
+/// Half a second goes by while a browser compiles the material of the ghost, and the
+/// picture stands still. Behind the menu nobody notices, so a speck of it is drawn there.
+const SPECK: f32 = 1e-3;
+
 fn ghost(
     sim: Res<Sim>,
     hover: Res<Hover>,
+    screen: Res<State<Screen>>,
+    view: Res<View>,
     materials: Res<GhostMaterials>,
     mut tiles: Query<(&GhostTile, &mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>)>,
     mut halo: Gizmos<Halo>,
@@ -253,10 +259,19 @@ fn ghost(
         let centre = Vec3::new(at.x as f32 + w as f32 * 0.5, top, at.y as f32 + h as f32 * 0.5);
         brackets(&mut halo, &mut line, centre, (w, h), if check.is_ok() { TEAL } else { DANGER });
     }
+    let mut size = 1.0;
+    if screen.get().is_outside() {
+        size = SPECK;
+        let ahead = view.eye + view.forward * 10.0;
+        cells = vec![(ahead, materials.good.clone())];
+        halo.linestrip([ahead, ahead + Vec3::X * SPECK], Color::NONE);
+        line.linestrip([ahead, ahead + Vec3::X * SPECK], Color::NONE);
+    }
     for (tile, mut transform, mut visibility, mut material) in &mut tiles {
         match cells.get(tile.0) {
             Some((pos, wanted)) => {
                 transform.translation = *pos;
+                transform.scale = Vec3::splat(size);
                 material.0 = wanted.clone();
                 *visibility = Visibility::Visible;
             }

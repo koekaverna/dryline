@@ -286,6 +286,50 @@ fn a_captured_cursor_keeps_the_speed_of_the_system_one() {
     assert!((physical.factor(1.5) - 1.0 / 1.5).abs() < 1e-3);
 }
 
+/// S used to move the camera, but with machines selected it stopped them instead.
+#[test]
+fn no_key_both_moves_the_camera_and_gives_orders() {
+    use crate::control::{Groups, Notices, SellAsked, hotkeys};
+    use crate::input::{Keys, keyboard};
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::state::app::StatesPlugin;
+
+    let press = |key: KeyCode| {
+        let sim = sim();
+        let tank = mine(&sim.world, Kind::Unit(UnitKind::Mastiff));
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_state(session::Screen::Playing)
+            .insert_resource(sim)
+            .insert_resource(Selection(vec![tank]))
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Keys>()
+            .init_resource::<Mode>()
+            .init_resource::<Orders>()
+            .init_resource::<Groups>()
+            .init_resource::<Rig>()
+            .init_resource::<SellAsked>()
+            .init_resource::<Notices>();
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.world_mut().run_system_once(keyboard).unwrap();
+        app.world_mut().run_system_once(hotkeys).unwrap();
+        let world = app.world_mut();
+        let stops = world.resource::<Orders>().0.iter().any(|c| matches!(c, Command::Stop { units } if *units == [tank]));
+        assert_eq!(world.resource::<Orders>().0.len(), usize::from(stops), "{key:?} gives other orders");
+        (world.resource::<Keys>().pan, stops, *world.resource::<Mode>() == Mode::AttackMove)
+    };
+    for (key, pan) in [
+        (KeyCode::ArrowUp, Vec2::NEG_Y),
+        (KeyCode::ArrowLeft, Vec2::NEG_X),
+        (KeyCode::ArrowDown, Vec2::Y),
+        (KeyCode::ArrowRight, Vec2::X),
+    ] {
+        assert_eq!(press(key), (pan, false, false), "{key:?}");
+    }
+    assert_eq!(press(KeyCode::KeyS), (Vec2::ZERO, true, false));
+    assert_eq!(press(KeyCode::KeyA), (Vec2::ZERO, false, true));
+}
+
 #[test]
 fn small_helpers() {
     assert_eq!(grouped(5), "5");

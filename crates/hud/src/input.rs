@@ -56,10 +56,6 @@ pub struct Keys {
     pub alt: bool,
 }
 
-/// Set by control when A and S mean orders rather than panning.
-#[derive(Resource, Debug, Default)]
-pub struct OrderKeysActive(pub bool);
-
 /// Set in `PreUpdate` that fills [`Pointer`] from mouse and keyboard.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PointerRead;
@@ -67,7 +63,6 @@ pub struct PointerRead;
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Pointer>()
         .init_resource::<Keys>()
-        .init_resource::<OrderKeysActive>()
         .add_systems(PreUpdate, (mouse, keyboard).in_set(PointerRead).after(InputSystems));
 }
 
@@ -148,17 +143,17 @@ fn mouse(
     pointer.scroll = scroll.clamp(-4.0, 4.0);
 }
 
-fn keyboard(input: Res<ButtonInput<KeyCode>>, orders: Res<OrderKeysActive>, mut keys: ResMut<Keys>) {
+/// The arrows move the camera, the letters give orders: no key does both.
+pub(crate) fn keyboard(input: Res<ButtonInput<KeyCode>>, mut keys: ResMut<Keys>) {
     use KeyCode::*;
     let any = |codes: &[KeyCode]| input.any_pressed(codes.iter().copied());
     let axis = |plus: bool, minus: bool| f32::from(u8::from(plus)) - f32::from(u8::from(minus));
     keys.ctrl = any(&[ControlLeft, ControlRight, SuperLeft]);
     keys.shift = any(&[ShiftLeft, ShiftRight]);
     keys.alt = any(&[AltLeft, AltRight]);
-    let letters = !orders.0 && !keys.ctrl;
     keys.pan = Vec2::new(
-        axis(any(&[ArrowRight]) || any(&[KeyD]), any(&[ArrowLeft]) || letters && any(&[KeyA])),
-        axis(any(&[ArrowDown]) || letters && any(&[KeyS]), any(&[ArrowUp]) || any(&[KeyW])),
+        axis(any(&[ArrowRight]), any(&[ArrowLeft])),
+        axis(any(&[ArrowDown]), any(&[ArrowUp])),
     );
     keys.rotate = axis(any(&[KeyE]), any(&[KeyQ]));
 }

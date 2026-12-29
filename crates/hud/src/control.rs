@@ -6,7 +6,7 @@ use dryline_view::{Orders, Selection, Sim, SimEvent};
 
 use crate::build::{self, STRUCTURES};
 use crate::camera::{Rig, View};
-use crate::input::{Keys, OrderKeysActive, Pointer};
+use crate::input::{Keys, Pointer};
 use crate::orders::{self, OrderKind};
 use crate::pick;
 use crate::session::{MatchStarted, Screen, Setup, StartMatch};
@@ -202,20 +202,14 @@ fn reset(
     }
 }
 
-/// Drops the dead from the selection and keeps A and S routing current.
-fn prune(
-    sim: Res<Sim>,
-    mut selection: ResMut<Selection>,
-    mut asked: ResMut<SellAsked>,
-    mut keys: ResMut<OrderKeysActive>,
-) {
+/// Drops the dead from the selection.
+fn prune(sim: Res<Sim>, mut selection: ResMut<Selection>, mut asked: ResMut<SellAsked>) {
     if selection.0.iter().any(|&id| sim.world.entity(id).is_none()) {
         selection.0.retain(|&id| sim.world.entity(id).is_some());
     }
     if asked.0.is_some_and(|id| selection.0.first() != Some(&id)) {
         asked.0 = None;
     }
-    keys.0 = own_units(&sim, &selection.0).next().is_some();
 }
 
 fn own_units<'a>(sim: &'a Sim, ids: &'a [EntityId]) -> impl Iterator<Item = EntityId> + 'a {
@@ -446,7 +440,7 @@ fn actions(
     }
 }
 
-fn hotkeys(
+pub(crate) fn hotkeys(
     input: Res<ButtonInput<KeyCode>>,
     keys: Res<Keys>,
     time: Res<Time<Real>>,

@@ -32,8 +32,9 @@ opt-level = 3
 [profile.dev.package.dryline-hud]
 opt-level = 3
 
+# For speed, not size: a browser has only one thread for all of this.
 [profile.web]
 inherits = "release"
-opt-level = "s"
+opt-level = 3
 lto = "thin"
 strip = "symbols"
