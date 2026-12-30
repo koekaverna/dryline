@@ -1,6 +1,6 @@
 //! Unattended runs for screenshots and measurements:
-//! `dryline --shot PATH | --bench [--minutes N] [--storm N] [--view front|inside|crucible]
-//! [--sun SECONDS] [--settle SECONDS] [--quality low|medium|high]`.
+//! `dryline --shot PATH | --bench [--minutes N] [--storm N] [--view front|inside|crucible|base|battle]
+//! [--sun SECONDS] [--settle SECONDS] [--quality low|medium|high] [--lang ru|en]`.
 //!
 //! With `--minutes` the AI plays both sides and the match is fast-forwarded.
 //! `--storm` goes on to the middle of the Nth storm and keeps the camera on it.
@@ -8,6 +8,8 @@
 //! `--sun 8,10.3,13` takes several pictures, with the time added to their names.
 //! `--view crucible` waits for a charged Crucible and looks at it; with `--sun` it is
 //! the one that launches, and the camera moves on to the target halfway.
+//! `--view base` looks at our own base. `--view battle` plays on to the next big fight
+//! and looks at that.
 //! `--last` leaves the enemy only what that missile will destroy, so it ends the match.
 //! `--menu` stays in the menu.
 //! `--bench` turns vsync off and reports frame times, over `--for SECONDS`.
@@ -22,7 +24,7 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::window::PresentMode;
 use bevy::winit::WinitSettings;
-use dryline_hud::{HudConfig, HudSet, Rig, StartMatch};
+use dryline_hud::{HudConfig, HudSet, Lang, Rig, StartMatch};
 use dryline_sim::{Command, Event, Kind, PlayerId, SmallSun, TICK_HZ, V2, stats};
 use dryline_view::{MatchStarted, Orders, Quality, Setup, Sim, SimEvent};
 
@@ -34,6 +36,8 @@ struct Capture {
     storm: u32,
     inside: bool,
     crucible: bool,
+    base: bool,
+    battle: bool,
     last: bool,
     /// Launch time of a Small Sun.
     launch: Option<f32>,
@@ -72,6 +76,9 @@ pub fn plugin(app: &mut App) {
         Some("high") => _ = app.insert_resource(Quality::High),
         _ => {}
     }
+    if let Some(lang) = value("--lang").and_then(|name| Lang::asked_for(&format!("lang={name}"))) {
+        app.insert_resource(lang);
+    }
     // Someone may be working at this computer meanwhile.
     for mut window in app.world_mut().query::<&mut Window>().iter_mut(app.world_mut()) {
         window.focused = false;
@@ -93,6 +100,8 @@ pub fn plugin(app: &mut App) {
         storm: number("--storm", 0.0) as u32,
         inside: value("--view").is_some_and(|v| v == "inside"),
         crucible: value("--view").is_some_and(|v| v == "crucible"),
+        base: value("--view").is_some_and(|v| v == "base"),
+        battle: value("--view").is_some_and(|v| v == "battle"),
         last: args.iter().any(|a| a == "--last"),
         launch: sun.map(|_| settle),
         settle: settle + sun.unwrap_or(0.0),
@@ -106,7 +115,7 @@ pub fn plugin(app: &mut App) {
         }
     })
     .add_systems(PreUpdate, fast_forward)
-    .add_systems(Update, (shoot, launch_sun, (follow_storm, look_at_base).before(HudSet::Camera)));
+    .add_systems(Update, (shoot, launch_sun, (follow_storm, look_at_base, look_at_us).before(HudSet::Camera)));
     if bench {
         app.add_systems(Startup, |mut window: Single<&mut Window>| window.present_mode = PresentMode::AutoNoVsync)
             .add_systems(Update, measure);
@@ -142,6 +151,15 @@ fn fast_forward(mut started: MessageReader<MatchStarted>, capture: Res<Capture>,
         ticks.push(begin.elapsed().as_secs_f32() * 1000.0);
         seen += rising(sim.world.drain_events());
     }
+    if capture.battle {
+        for _ in 0..25 * 60 * TICK_HZ {
+            if fight(&sim.world).is_some_and(|(_, size)| size >= 4) {
+                break;
+            }
+            sim.world.step(&[]);
+        }
+        sim.world.drain_events();
+    }
     if capture.crucible {
         // On to the first full charge in clear weather, and nobody launches it.
         let charged = |w: &dryline_sim::World| w.entities.iter().any(|e| w.charge(e.id).is_some_and(|c| c >= 1.0));
@@ -168,6 +186,26 @@ fn fast_forward(mut started: MessageReader<MatchStarted>, capture: Res<Capture>,
     info!("storm {seen}: {:?}", sim.world.storm);
     info!("fast-forwarded to tick {} with {} entities", sim.world.tick, sim.world.entities.len());
     info!("sim tick: {}", summary(&mut ticks));
+}
+
+/// Where most machines of both sides are at each other, and how many the weaker side has there.
+fn fight(world: &dryline_sim::World) -> Option<(V2, usize)> {
+    let armed = |e: &&dryline_sim::Entity| matches!(e.kind, Kind::Unit(_)) && stats(e.kind).weapon.is_some();
+    let near = |at: V2, owner: PlayerId| world.entities.iter().filter(armed).filter(|e| e.owner == owner && e.pos.distance(at) < 7.0).count();
+    let places = world.entities.iter().filter(armed).map(|e| (e.pos, near(e.pos, PlayerId(0)).min(near(e.pos, PlayerId(1)))));
+    places.max_by_key(|p| p.1).filter(|p| p.1 > 0)
+}
+
+fn look_at_us(capture: Res<Capture>, sim: Res<Sim>, mut rig: ResMut<Rig>, mut last: Local<Option<V2>>) {
+    if capture.battle {
+        *last = fight(&sim.world).map(|f| f.0).or(*last);
+    } else if capture.base {
+        *last = Some(sim.world.map.base_sites()[0]);
+    }
+    if let Some(at) = *last {
+        let at = Vec2::new(at.x, at.y);
+        rig.focus = if capture.battle && rig.focus.distance(at) < 12.0 { rig.focus.lerp(at, 0.05) } else { at };
+    }
 }
 
 fn follow_storm(capture: Res<Capture>, sim: Res<Sim>, mut rig: ResMut<Rig>) {
