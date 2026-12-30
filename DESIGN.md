@@ -13,6 +13,20 @@ fuses sand into **fulgurite**: branching, glowing teal glass. Glass is the only
 currency worth fighting for. A storm wrecks what it catches in the open and
 leaves fresh deposits behind, so the front is both the threat and the harvest.
 
+## The map
+96 × 96 tiles, made from a number and point-symmetric, so neither side has an advantage.
+The two bases sit on plateaus in opposite corners. Four smaller plateaus beside glass
+fields have room for a second base.
+
+## The storm
+The first one comes in the third minute, and each is wider and harsher than the last
+until the third. It gathers at the edge for 20 seconds, harmlessly, then crosses the map
+in a straight line. One storm never passes over both bases, and they take turns.
+- On sand it slows machines and wears them down. On bedrock they are safe.
+- Sight is halved inside it, on bedrock too. Machines go on driving and fighting.
+- Lightning strikes at buildings, and a Vane draws the strikes near it to itself.
+- Gleaners look for bedrock on their own. A direct order overrides that.
+
 ## Factions
 | Faction | Idea | Colours |
 |---|---|---|
@@ -27,11 +41,14 @@ leaves fresh deposits behind, so the front is both the threat and the harvest.
 - **Heron**: artillery. Two-legged walker that kneels to fire a long rail.
 
 ## Structures (only on bedrock)
+Each stands within three tiles of another one of ours. Only an Anchor may stand apart, on
+any bedrock in sight, and starts a second base there.
 - **Anchor**: headquarters driven into the rock, central mast.
-- **Vane**: power. Vertical-axis wind rotor with a lightning rod.
+- **Vane**: power, twice as much inside a storm. Vertical-axis wind rotor with a lightning rod.
 - **Kiln**: refinery. Round furnace, glowing glass channel, dock for Gleaners.
 - **Foundry**: vehicle factory with a sliding roof.
-- **Spire**: radar, enables the minimap while powered.
+- **Spire**: radar, enables the minimap while powered. A storm close by jams it; a second
+  Spire clear of the weather keeps the map.
 - **Lance**: defensive turret, needs power.
 - **Crucible**: late and expensive, one per side. A launch silo: over five minutes
   of full power it readies the missile that carries a Small Sun.
@@ -48,6 +65,22 @@ It can be switched off on the start screen.
 This weapon is drawn as realistically as we can: real fire, smoke and light, not
 stylised ones. `dryline_view::missile` is its one flight path for every crate.
 
+## Balance
+Prices and strengths are in `crates/sim/src/stats.rs`, and `tests/balance.rs` plays the fights that
+have to come out right:
+- For equal money Mastiffs beat Jackals, a pack of Jackals beats Herons, and Herons beat
+  Mastiffs from afar. One Heron beats one of either. A mix beats tanks alone.
+- Two Lances hold against about twice their price, but not for ever.
+
+The difficulty levels differ only in how well the computer thinks; it pays, builds and sees
+by the same rules as people do.
+
+## Controls
+The arrows, the screen edge, the minimap and the middle mouse button move the camera, Q and
+E turn it. Orders have letters of their own, such as A for attack-move and S for stop. No key
+may do both. The whole list is on the pause screen: `controls` in `crates/hud/src/strings.rs`.
+A gamepad works too. All text is in Russian and English.
+
 ## Look
 Low sun, long shadows, amber sand against teal glass. Wind ripples, glittering
 grains, drifting dust, volumetric storm wall lit from inside by lightning.
@@ -61,7 +94,9 @@ Both sides run the whole match and exchange nothing but orders, given a few tick
 ahead. That works only while both worlds stay identical, so:
 - `crates/sim` uses no library maths beyond `+ - * /` and `sqrt`: see `exact.rs`.
 - Nothing changes the world outside `World::step`.
-- `World::digest` is compared every second; players with other rules cannot meet.
+- `World::digest` is compared every second.
+- Players with other rules cannot meet: `rules()` in `crates/view/src/online.rs` makes a number
+  out of the stats and a short match, and both must have the same.
 
 There is no pause. A player who is out of sight or offline is waited for.
 
@@ -70,7 +105,15 @@ themselves: see `crates/game/src/rehearsal.rs`.
 
 ## Building for the browser
 `node tools/build_web.mjs` puts the page into `dist`, `node tools/serve.mjs` shows it on
-this computer. The page finds its files wherever it lies, also in a subfolder.
+this computer. The page finds its files wherever it lies, also in a subfolder. It starts
+in Russian, with `?lang=en` in English.
+
+A browser has one thread for the whole game, so the build is made for speed, not for size.
+It loads the light set of models and starts at medium quality; a PC has the detailed set.
+
+A browser also compiles each new material only when it is first drawn, and the picture
+stands still for up to a second meanwhile. So whatever a match needs is drawn once behind
+the menu, if only as a speck: see `ghost` in `crates/hud/src/overlay.rs`.
 
 ## Coordinates
 1 tile = 1.0 world unit. Sim `(x, y)` maps to Bevy `(x, elevation, y)`.
